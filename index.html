@@ -442,6 +442,292 @@
   #soBig { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: var(--rust); word-break: break-word; }
   #soBig.two { font-size: 0.95rem; line-height: 1.25; }
   #soSub { font-size: 0.58rem; color: var(--ink-dim); margin-top: 2px; }
+  .so-pick { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 5px; }
+  .sub-lots { font-size: 0.56rem; color: var(--ink-dim); margin-top: 4px; line-height: 1.3; }
+  .sub-lots b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.66rem; font-weight: 600; color: var(--ink); }
+  /* ── Position groups ── */
+  .pos-group { margin-bottom: 14px; }
+  .pos-group-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 11px 12px 11px 10px;
+    color: var(--ink);
+    cursor: pointer;
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
+  }
+  .pos-group-head::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+  }
+  .pos-group.open .pos-group-head::before { background: var(--amber); }
+  .pos-group.closed .pos-group-head::before { background: var(--teal); }
+  .pos-group-head:active { background: var(--panel-raised); }
+  .pg-chev {
+    width: 6px; height: 6px;
+    border-right: 2px solid var(--ink-dim);
+    border-bottom: 2px solid var(--ink-dim);
+    transform: rotate(-45deg);
+    transition: transform 0.18s ease, border-color 0.15s;
+    flex: none;
+    margin: 0 2px 0 6px;
+  }
+  .pos-group.exp .pg-chev { transform: rotate(45deg); border-color: var(--gold); }
+  .pg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .pg-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .pos-group.open .pg-title { color: var(--amber); }
+  .pos-group.closed .pg-title { color: var(--teal); }
+  .pg-sub { font-size: 0.6rem; color: var(--ink-dim); }
+  .pg-pl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: var(--panel-raised);
+  }
+  .pg-pl.pos { color: var(--teal); background: var(--teal-soft); }
+  .pg-pl.neg { color: var(--rust); background: var(--rust-soft); }
+  .pos-group-body { display: none; margin-top: 4px; }
+  .pos-group.exp .pos-group-body { display: block; }
+
+  /* ── Branch / timeline for OPEN trades ── */
+  .branch {
+    position: relative;
+    padding: 6px 0 2px 0;
+  }
+  .branch-rail {
+    position: absolute;
+    left: 15px;
+    top: 18px;
+    bottom: 18px;
+    width: 2px;
+    background: linear-gradient(180deg, var(--gold) 0%, var(--gold-dim) 40%, var(--hairline) 100%);
+    border-radius: 1px;
+    opacity: 0.7;
+  }
+  .branch-node {
+    position: relative;
+    padding-left: 36px;
+    margin-bottom: 0;
+  }
+  .branch-node:not(:last-child) { margin-bottom: 2px; }
+  .branch-dot {
+    position: absolute;
+    left: 9px;
+    top: 16px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--panel);
+    border: 2px solid var(--gold);
+    z-index: 2;
+    box-shadow: 0 0 0 3px var(--bg);
+  }
+  .branch-node.first .branch-dot {
+    border-color: var(--gold-bright);
+    background: var(--gold);
+    box-shadow: 0 0 0 3px var(--bg), 0 0 10px #c99a4455;
+  }
+  .branch-node.leaf .branch-dot {
+    border-color: var(--ink-dim);
+    background: var(--panel-raised);
+  }
+  .branch-connector {
+    display: none;
+  }
+  .branch-node:not(.first) .branch-step {
+    font-size: 0.52rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    margin-bottom: 3px;
+    margin-left: 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .branch-node:not(.first) .branch-step::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 1px;
+    background: var(--gold-dim);
+    opacity: 0.6;
+  }
+  .branch-node.first .branch-step {
+    font-size: 0.52rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    margin-bottom: 3px;
+    margin-left: 2px;
+  }
+
+  /* ── Trade cards ── */
+  .pos-item {
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 9px 11px;
+    position: relative;
+    overflow: hidden;
+  }
+  .pos-item::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+  }
+  .pos-item.dir-buy::before { background: var(--blue); }
+  .pos-item.dir-sell::before { background: var(--rust); }
+  .pos-item.dir-pending::before { background: var(--ink-muted); }
+  .pos-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 7px;
+    gap: 8px;
+  }
+  .pos-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .pos-badge {
+    font-size: 0.56rem;
+    padding: 3px 7px;
+    border-radius: 5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .pos-badge.inst {
+    background: var(--panel-raised);
+    color: var(--gold-bright);
+    border: 1px solid var(--hairline);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.58rem;
+  }
+  .pos-badge.buy { background: var(--blue-soft); color: #8fb8ea; }
+  .pos-badge.sell { background: var(--rust-soft); color: #e59a86; }
+  .pos-badge.pending { background: var(--panel-raised); color: var(--ink-muted); border: 1px solid var(--hairline); }
+  .pos-status {
+    font-size: 0.5rem;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .pos-status.open { background: var(--amber-soft); color: #e3bb85; border: 1px solid #d1943d40; }
+  .pos-status.closed { background: var(--teal-soft); color: #9ccbbe; border: 1px solid #5aa89640; }
+  .pos-del {
+    background: none;
+    border: none;
+    color: var(--ink-muted);
+    cursor: pointer;
+    font-size: 0.82rem;
+    padding: 3px 5px;
+    border-radius: 5px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .pos-del:active { color: var(--rust); background: var(--rust-soft); }
+  .pos-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px 8px;
+  }
+  .pos-grid > div { min-width: 0; }
+  .pos-grid .l {
+    color: var(--ink-muted);
+    font-size: 0.5rem;
+    margin-bottom: 2px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .pos-grid .v {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .pos-pl .v { font-size: 0.8rem; font-weight: 700; }
+  .pos-pl .v.pos { color: var(--teal); }
+  .pos-pl .v.neg { color: var(--rust); }
+  .pos-so .v { color: var(--rust); font-weight: 600; }
+
+  /* Closed list — simpler stack with soft rail */
+  .closed-stack {
+    position: relative;
+    padding-left: 14px;
+  }
+  .closed-stack::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 10px;
+    bottom: 10px;
+    width: 2px;
+    background: var(--hairline);
+    border-radius: 1px;
+  }
+  .closed-stack .pos-item { margin-bottom: 6px; }
+  .closed-stack .pos-item:last-child { margin-bottom: 0; }
+
+  .pos-empty {
+    text-align: center;
+    color: var(--ink-dim);
+    font-size: 0.78rem;
+    padding: 28px 16px;
+    background: var(--panel);
+    border: 1px dashed var(--hairline);
+    border-radius: 12px;
+    line-height: 1.5;
+  }
+  .pos-empty .empty-icon {
+    display: block;
+    font-size: 1.35rem;
+    margin-bottom: 8px;
+    opacity: 0.4;
+  }
+
+  .split {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.58rem;
+    color: var(--gold-bright);
+    margin-top: 2px;
+    padding-top: 5px;
+    border-top: 1px solid var(--hairline);
+    line-height: 1.3;
+    word-break: break-word;
+  }
+  .mini-note {
+    font-size: 0.58rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .pos-eq { margin-top: 8px; }
+  .pos-eq input { width: 100px; height: 26px; border-radius: 8px; border: 1px solid var(--hairline); background: transparent; color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700; text-align: center; padding: 0 6px; }
+  .so-pick .sp-l { font-size: 0.52rem; color: var(--ink-dim); margin-right: 1px; }
+  .so-pick button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--hairline); background: transparent; color: var(--ink-dim); font-family: 'JetBrains Mono', monospace; font-size: 0.56rem; font-weight: 700; padding: 0; cursor: pointer; }
+  .so-pick input { width: 58px; height: 22px; border-radius: 11px; border: 1px solid var(--hairline); background: transparent; color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; font-weight: 700; text-align: center; padding: 0 4px; }
+  .so-pick button.active { background: var(--gold); border-color: var(--gold); color: #1a1612; }
   .acct-strip {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -469,95 +755,6 @@
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-  }
-
-  .pos-item {
-    background: var(--panel);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
-    padding: 8px 10px;
-    margin-bottom: 5px;
-  }
-  .pos-item-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 6px;
-  }
-  .pos-badges { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .pos-badge {
-    font-size: 0.58rem;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-weight: 600;
-  }
-  .pos-badge.inst {
-    background: var(--panel-raised);
-    color: var(--ink);
-    border: 1px solid var(--hairline);
-  }
-  .pos-badge.buy { background: var(--blue-soft); color: #8fb8ea; }
-  .pos-badge.sell { background: var(--rust-soft); color: #e59a86; }
-  .pos-status {
-    font-size: 0.55rem;
-    padding: 2px 6px;
-    border-radius: 999px;
-    font-weight: 600;
-  }
-  .pos-status.open { background: var(--amber-soft); color: #e3bb85; }
-  .pos-status.closed { background: var(--teal-soft); color: #9ccbbe; }
-  .pos-del {
-    background: none;
-    border: none;
-    color: var(--ink-muted);
-    cursor: pointer;
-    font-size: 0.9rem;
-    padding: 2px 4px;
-  }
-  .pos-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px 8px;
-  }
-  .pos-grid > div { min-width: 0; }
-  .pos-grid .l {
-    color: var(--ink-dim);
-    font-size: 0.55rem;
-    margin-bottom: 1px;
-    font-weight: 500;
-  }
-  .pos-grid .v {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-  .pos-pl .v.pos { color: var(--teal); }
-  .pos-pl .v.neg { color: var(--rust); }
-
-  .pos-empty {
-    text-align: center;
-    color: var(--ink-dim);
-    font-size: 0.78rem;
-    padding: 20px 12px;
-    background: var(--panel);
-    border: 1px dashed var(--hairline);
-    border-radius: var(--radius);
-  }
-
-  .split {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.6rem;
-    color: var(--gold-bright);
-    margin-top: 3px;
-    padding-top: 4px;
-    border-top: 1px solid var(--hairline);
-    line-height: 1.3;
-    word-break: break-word;
-  }
-  .mini-note {
-    font-size: 0.58rem;
-    color: var(--ink-muted);
-    margin-top: 2px;
   }
 
   /* Modal */
@@ -653,8 +850,6 @@
     <span>Instrument</span>
     <div class="mini-toggle" id="instToggle">
       <button data-inst="XAUUSD" class="active">XAUUSD</button>
-      <button data-inst="BTCUSD">BTCUSD</button>
-      <button data-inst="XAGUSD">XAGUSD</button>
     </div>
   </div>
 
@@ -807,6 +1002,8 @@
         <div>
           <div class="label">Safe lots</div>
           <div class="value" id="acSafe" style="color:var(--teal);">—</div>
+          <div class="sub-lots"><span>High risk</span> <b id="acHigh">—</b></div>
+          <div class="sub-lots"><span>MDR 40%</span> <b id="acMdr">—</b></div>
         </div>
         <div>
           <div class="label">Max lots / trade</div>
@@ -815,11 +1012,25 @@
             <button data-max="100">100</button>
           </div>
           <div class="mini-note" id="maxLotNote"></div>
+          <div class="pos-eq">
+            <div class="label">Starting equity $</div>
+            <input type="number" id="posEquity" step="any" min="0" inputmode="decimal" placeholder="e.g. 60">
+          </div>
         </div>
         <div class="so-box">
           <div class="label">Stop-out price</div>
           <div id="soBig">—</div>
           <div id="soSub"></div>
+          <div class="so-pick" id="soPick" title="Gold first-entry stop-out distance in $">
+            <span class="sp-l">Gold 1st $</span>
+            <button data-d="15">15</button>
+            <button data-d="20">20</button>
+            <button data-d="30" class="active">30</button>
+          </div>
+          <div class="so-pick" id="soRe">
+            <span class="sp-l" id="reEntryLbl">Re-entry $</span>
+            <input type="number" id="reEntryDist" step="any" min="0" inputmode="decimal" value="30">
+          </div>
         </div>
       </div>
       <div class="acct-strip">
@@ -1366,15 +1577,19 @@
     });
   }
 
+  const groupOpen = { open: true, closed: false };
   function renderPositions() {
     let totalPL = 0, anyPL = false, ordersOpen = 0, ordersClosed = 0;
 
     if (positions.length === 0) {
-      positionsListEl.innerHTML = '<div class="pos-empty">No positions yet — add your first entry above.</div>';
+      positionsListEl.innerHTML = '<div class="pos-empty"><span class="empty-icon">◇</span>No positions yet<br><span style="font-size:0.68rem;opacity:0.7;">Add your first entry above</span></div>';
     } else {
-      let html = '';
-      [...positions].reverse().forEach(pos => {
-        const isOpen = isOpenPos(pos);
+      const grp = { open: { nodes: [], lots: 0, pl: 0, anyPL: false, insts: {} }, closed: { nodes: [], lots: 0, pl: 0, anyPL: false, insts: {} } };
+      // Chronological for open branch (first → scale-ins). Newest-first for closed stack.
+      const openChrono = positions.filter(isOpenPos);
+      const closedNewest = [...positions].filter(p => !isOpenPos(p)).reverse();
+
+      function cardHtml(pos, isOpen) {
         const mark = markFor(pos.inst);
         const pl = computePL(pos);
         if (pl !== null) { totalPL += pl; anyPL = true; }
@@ -1382,27 +1597,78 @@
         const d = effDir(pos, isOpen ? mark : pos.close);
         const sp = splitText(pos.lots, pos.inst);
         const plClass = pl === null ? '' : (pl >= 0 ? 'pos' : 'neg');
-        html += `
-          <div class="pos-item" data-id="${pos.id}">
+        const dirClass = d === 'buy' ? 'dir-buy' : (d === 'sell' ? 'dir-sell' : 'dir-pending');
+        const g = isOpen ? grp.open : grp.closed;
+        g.lots += pos.lots;
+        if (pl !== null) { g.pl += pl; g.anyPL = true; }
+        g.insts[pos.inst] = (g.insts[pos.inst] || 0) + 1;
+        return `
+          <div class="pos-item ${dirClass}" data-id="${pos.id}">
             <div class="pos-item-top">
               <div class="pos-badges">
                 <span class="pos-badge inst">${instLabel(pos.inst)}</span>
-                <span class="pos-badge ${d || ''}">${d ? d.toUpperCase() : 'BUY/SELL: PENDING'}</span>
-                <span class="pos-status ${isOpen ? 'open' : 'closed'}">${isOpen ? 'OPEN' : 'CLOSED'}</span>
+                <span class="pos-badge ${d || 'pending'}">${d ? d.toUpperCase() : 'PENDING'}</span>
+                <span class="pos-status ${isOpen ? 'open' : 'closed'}">${isOpen ? 'Open' : 'Closed'}</span>
               </div>
               <button class="pos-del" data-id="${pos.id}" title="Delete">✕</button>
             </div>
             <div class="pos-grid">
               <div><div class="l">Entry</div><div class="v">$${pos.entry.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.entry) })}</div></div>
               <div><div class="l">Lots</div><div class="v">${pos.lots.toFixed(2)}</div></div>
-              <div><div class="l">${isOpen ? 'Valued at' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
-              <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized P/L' : 'Realized P/L'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
-              <div style="grid-column: span 2;"><div class="l">Stop-out price</div><div class="v" style="color:var(--rust);">${stopOutText(pos)}</div></div>
-              ${sp ? `<div class="split" style="grid-column: span 3;">Open as ${sp}</div>` : ''}
+              <div><div class="l">${isOpen ? 'Mark' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
+              <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized' : 'Realized'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
+              <div class="pos-so" style="grid-column: span 2;"><div class="l">Stop-out</div><div class="v">${stopOutText(pos)}</div></div>
+              ${sp ? `<div class="split" style="grid-column: span 3;">Split · ${sp}</div>` : ''}
             </div>
           </div>`;
+      }
+
+      openChrono.forEach((pos, i) => {
+        const n = openChrono.length;
+        const role = i === 0 ? 'first' : (i === n - 1 ? 'leaf' : '');
+        const step = i === 0 ? 'First entry' : (i === 1 ? 'Scale-in · 2' : `Scale-in · ${i + 1}`);
+        grp.open.nodes.push(`
+          <div class="branch-node ${role}">
+            <div class="branch-dot"></div>
+            <div class="branch-step">${step}</div>
+            ${cardHtml(pos, true)}
+          </div>`);
       });
-      positionsListEl.innerHTML = html;
+      closedNewest.forEach(pos => {
+        grp.closed.nodes.push(cardHtml(pos, false));
+      });
+
+      const groupHtml = (key, title) => {
+        const g = grp[key];
+        if (!g.nodes.length) return '';
+        const n = g.nodes.length;
+        const mix = Object.keys(g.insts).map(i => `${instLabel(i)} ×${g.insts[i]}`).join(' · ');
+        const plc = !g.anyPL ? '' : (g.pl >= 0 ? 'pos' : 'neg');
+        const isExp = !!groupOpen[key];
+        const body = key === 'open'
+          ? `<div class="branch"><div class="branch-rail"></div>${g.nodes.join('')}</div>`
+          : `<div class="closed-stack">${g.nodes.join('')}</div>`;
+        return `
+          <div class="pos-group ${key}${isExp ? ' exp' : ''}" data-g="${key}">
+            <button type="button" class="pos-group-head" data-g="${key}">
+              <span class="pg-chev"></span>
+              <span class="pg-main">
+                <span class="pg-title">${title} · ${n}</span>
+                <span class="pg-sub">${g.lots.toFixed(2)} lots · ${mix}</span>
+              </span>
+              <span class="pg-pl ${plc}">${g.anyPL ? fmtSignedUSD(g.pl) : '—'}</span>
+            </button>
+            <div class="pos-group-body">${body}</div>
+          </div>`;
+      };
+      positionsListEl.innerHTML = groupHtml('open', 'Open') + groupHtml('closed', 'Closed');
+      positionsListEl.querySelectorAll('.pos-group-head').forEach(h => {
+        h.addEventListener('click', () => {
+          const k = h.getAttribute('data-g');
+          groupOpen[k] = !groupOpen[k];
+          h.parentElement.classList.toggle('exp', groupOpen[k]);
+        });
+      });
       positionsListEl.querySelectorAll('.pos-del').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-id');
@@ -1453,6 +1719,9 @@
     const slev = getLeverageFor(equity > 0 ? equity : 1);
     const maxL = (equity > 0 && sp > 0 && slev > 0) ? (equity * slev) / (CS(instrument) * sp) : 0;
     const safeLots = maxL / 1.7 / 2;
+    const f2 = v => v > 0 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+    document.getElementById('acHigh').textContent = f2(maxL / 1.7);
+    document.getElementById('acMdr').textContent = f2(maxL * 0.4);
     safeEl.textContent = safeLots > 0 ? safeLots.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
   }
 
@@ -1540,15 +1809,32 @@
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
   const FIRST_DIST = { XAUUSD: 30, BTCUSD: 460, XAGUSD: 0.40 };
-  const SUB_DIST = { BTCUSD: 550, XAGUSD: 0.50 };
+  const SUB_DIST = { XAUUSD: 30, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
-  const SUB_STOP_DIST = 30; // XAUUSD: later trades get a stop-out $30 (3000 pips) from entry
+  const soPickBtns = document.querySelectorAll('#soPick button');
+  function syncSoPick() { soPickBtns.forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-d')) === FIRST_DIST.XAUUSD)); }
+  soPickBtns.forEach(b => b.addEventListener('click', () => {
+    FIRST_DIST.XAUUSD = Number(b.getAttribute('data-d'));
+    syncSoPick();
+    setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
+  }));
+  // Editable re-entry stop-out distance for the selected instrument
+  const reInEl = document.getElementById('reEntryDist');
+  function syncReEntry() {
+    if (document.activeElement === reInEl) return;
+    const v = String(SUB_DIST[instrument]);
+    if (reInEl.value !== v) reInEl.value = v;
+    document.getElementById('reEntryLbl').textContent = instLabel(instrument) + ' re-entry $';
+  }
+  reInEl.addEventListener('input', () => {
+    const v = parseFloat(reInEl.value);
+    if (v > 0) { SUB_DIST[instrument] = v; setTimeout(() => { renderPositions(); savePositionsState(); }, 0); }
+  });
 
   // Gold: fixed $30. BTC: the first BTC trade's own 40%-MDR stop-out distance (kept for later BTC trades);
   // if BTC is added next to an open gold trade, the distance a 40% MDR first BTC trade would have.
   function stopDist(inst, p, lev) {
-    if (inst === 'XAUUSD') return SUB_STOP_DIST;
     if (SUB_DIST[inst]) return SUB_DIST[inst];
     const thr = thrPct();
     const sameOpen = openTrades(inst);
@@ -1648,7 +1934,20 @@
   }
 
   // Live stop-out price for the trade being typed (before pressing Add).
+  // Manual starting equity on the Positions tab (kept in sync with the Calculator tab's equity box)
+  const posEqEl = document.getElementById('posEquity');
+  function syncPosEq() {
+    if (document.activeElement === posEqEl) return;
+    if (posEqEl.value !== equityEl.value) posEqEl.value = equityEl.value;
+  }
+  posEqEl.addEventListener('input', () => {
+    equityEl.value = posEqEl.value;
+    equityEl.dispatchEvent(new Event('input', { bubbles: true }));
+    setTimeout(renderPositions, 0);
+  });
   function updatePosPreview() {
+    syncReEntry();
+    syncPosEq();
     const big = document.getElementById('soBig');
     const sub = document.getElementById('soSub');
     const show = (txt, note) => {
@@ -1791,7 +2090,7 @@
 
   function savePositionsState() {
     const activeTab = document.querySelector('#tabNav button.active')?.getAttribute('data-tab') || 'calc';
-    const state = { positions, maxLot, instrument, otherPrices, activeTab };
+    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST };
     try {
       window.storage.set('positions-state', JSON.stringify(state), false).catch(() => {});
     } catch (e) {}
@@ -1802,11 +2101,11 @@
       const result = await window.storage.get('positions-state', false);
       if (result && result.value) {
         const s = JSON.parse(result.value);
-        const legacy = s.instrument === 'BTCUSD' ? 'BTCUSD' : 'XAUUSD';
-        if (Array.isArray(s.positions)) { positions = s.positions; positions.forEach(p => { if (!p.inst) p.inst = legacy; }); }
+        if (Array.isArray(s.positions)) { positions = s.positions.filter(p => !p.inst || p.inst === 'XAUUSD'); positions.forEach(p => { if (!p.inst) p.inst = 'XAUUSD'; }); }
         if (s.maxLot === 100 || s.maxLot === 200) { maxLot = s.maxLot; }
+        if (s.reDist) ['XAUUSD', 'BTCUSD', 'XAGUSD'].forEach(k => { if (s.reDist[k] > 0) SUB_DIST[k] = s.reDist[k]; });
+        if ([15, 20, 30].includes(s.goldFirst)) { FIRST_DIST.XAUUSD = s.goldFirst; syncSoPick(); }
         if (s.otherPrices) otherPrices = Object.assign({ XAUUSD: '', BTCUSD: '', XAGUSD: '' }, s.otherPrices);
-        if (INST[s.instrument]) { instrument = s.instrument; syncInstToggle(); }
       }
     } catch (e) {}
   }
