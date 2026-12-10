@@ -856,6 +856,10 @@
             <span class="sp-l" id="reEntryLbl">Re-entry $</span>
             <input type="number" id="reEntryDist" step="any" min="0" inputmode="decimal" value="30">
           </div>
+          <label class="so-pick" id="soNoMargin" style="cursor:pointer" title="Size lots from profit only: ignore leverage and free margin">
+            <input type="checkbox" id="noMarginChk" style="width:auto;height:auto">
+            <span class="sp-l" style="margin:0">Profit only (ignore leverage / free margin)</span>
+          </label>
         </div>
       </div>
       <div class="acct-strip">
@@ -1621,6 +1625,13 @@
     syncSoPick();
     setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
   }));
+  // Opt-out: size lots from balance / floating profit only, ignoring leverage and the free-margin cap
+  let NO_MARGIN = false;
+  const noMarginEl = document.getElementById('noMarginChk');
+  noMarginEl.addEventListener('change', () => {
+    NO_MARGIN = noMarginEl.checked;
+    setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
+  });
   // Editable re-entry stop-out distance for the selected instrument
   const reInEl = document.getElementById('reEntryDist');
   function syncReEntry() {
@@ -1687,15 +1698,15 @@
       if (FIRST_DIST[inst]) {
         const D0 = FIRST_DIST[inst];
         // lots so that equity hits the stop-out level exactly D0 away, using balance and margin
-        const thrB = thrPct();
+        const thrB = NO_MARGIN ? 0 : thrPct();
         let l = balance / (cs * (D0 + (thrB / 100) * p / lev));
         const maxL = (balance * lev) / (cs * p);
         let cap = false;
-        if (l > maxL) { l = maxL; cap = true; }
+        if (!NO_MARGIN && l > maxL) { l = maxL; cap = true; }
         l = Math.floor(l * 100) / 100;
         if (!(l >= 0.01)) { posLotsEl.value = ''; hintEl.textContent = `Balance too small for a $${D0} stop-out on ${instLabel(inst)}.`; return; }
         posLotsEl.value = l.toFixed(2);
-        hintEl.textContent = `First trade: stop-out $${D0} away from ${fmtUSD(balance)} balance @ ${p}` + (cap ? ' · capped by margin (stop-out closer)' : '');
+        hintEl.textContent = `First trade: stop-out $${D0} away from ${fmtUSD(balance)} balance @ ${p}` + (cap ? ' · capped by margin (stop-out closer)' : '') + (NO_MARGIN ? ' · profit only, margin ignored' : '');
         return;
       }
       posLotsEl.value = ((balance * lev) / (cs * p) * FIRST_MDR[inst]).toFixed(2);
@@ -1708,7 +1719,7 @@
     if (!(p > 0)) { posLotsEl.value = ''; hintEl.textContent = 'Enter the entry price to auto-size lots.'; return; }
     const dir = dirForNewTrade(p, inst);
     if (!dir) { posLotsEl.value = ''; hintEl.textContent = 'Enter a price different from the first entry.'; return; }
-    const thr = thrPct();
+    const thr = NO_MARGIN ? 0 : thrPct();
     const realEq = balance + floating;
     const levNew = getLeverageFor(realEq);
     const dist = stopDist(inst, p, levNew);
@@ -1723,7 +1734,7 @@
     let capped = false;
     const freeMargin = realEq - marginOld;
     const maxAffordable = freeMargin > 0 ? (freeMargin * levNew) / (cs * p) : 0;
-    if (lots > maxAffordable) { lots = maxAffordable; capped = true; }
+    if (!NO_MARGIN && lots > maxAffordable) { lots = maxAffordable; capped = true; }
     lots = Math.floor(lots * 100) / 100;
     if (!(lots >= 0.01)) {
       posLotsEl.value = '';
@@ -1732,7 +1743,7 @@
     }
     posLotsEl.value = lots.toFixed(2);
     const crossNote = openTrades(inst).length === 0 ? ` (other instrument's profit used)` : '';
-    hintEl.textContent = `Floating profit ${fmtUSD(floating)} only${crossNote} — account stop-out ${distText(inst, dist)} away @ ${p}` + (capped ? ' · capped by free margin' : '');
+    hintEl.textContent = `Floating profit ${fmtUSD(floating)} only${crossNote} — account stop-out ${distText(inst, dist)} away @ ${p}` + (capped ? ' · capped by free margin' : '') + (NO_MARGIN ? ' · profit only, margin ignored' : '');
   }
 
   // Live stop-out price for the trade being typed (before pressing Add).
@@ -1892,7 +1903,7 @@
 
   function savePositionsState() {
     const activeTab = document.querySelector('#tabNav button.active')?.getAttribute('data-tab') || 'calc';
-    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST };
+    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST, noMargin: NO_MARGIN };
     try {
       window.storage.set('positions-state', JSON.stringify(state), false).catch(() => {});
     } catch (e) {}
@@ -1907,6 +1918,7 @@
         if (s.maxLot === 100 || s.maxLot === 200) { maxLot = s.maxLot; }
         if (s.reDist) ['XAUUSD', 'BTCUSD', 'XAGUSD'].forEach(k => { if (s.reDist[k] > 0) SUB_DIST[k] = s.reDist[k]; });
         if ([5, 15, 20, 30].includes(s.goldFirst)) { FIRST_DIST.XAUUSD = s.goldFirst; syncSoPick(); }
+        if (s.noMargin === true) { NO_MARGIN = true; noMarginEl.checked = true; }
         if (s.otherPrices) otherPrices = Object.assign({ XAUUSD: '', BTCUSD: '', XAGUSD: '' }, s.otherPrices);
       }
     } catch (e) {}
