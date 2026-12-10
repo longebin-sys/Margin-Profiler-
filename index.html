@@ -680,6 +680,7 @@
   <div class="tab-nav" id="tabNav">
     <button data-tab="positions" class="active">Positions</button>
     <button data-tab="calc">Calculator</button>
+    <button data-tab="settings">Settings</button>
   </div>
 
   <div id="calcView" style="display:none;">
@@ -819,7 +820,46 @@
   </div>
   <!-- /calcView -->
 
+  <div id="settingsView" style="display:none; overflow:auto; padding:8px 2px;">
+    <div class="pos-summary">
+      <div class="label" style="font-size:0.7rem;margin-bottom:6px;">Live price</div>
+      <div class="row"><div class="field">
+        <label for="lvSource">Price source</label>
+        <select id="lvSource" style="width:100%;height:30px;background:transparent;color:var(--ink);border:1px solid var(--hairline);border-radius:8px;">
+          <option value="public">Public gold price (about 30-60 s old)</option>
+          <option value="manual">Manual only</option>
+        </select>
+      </div></div>
+      <div class="mini-note">The live price is spot XAUUSD from a free public feed, so it can differ from Exness by a few cents. It is only used for lot sizing. No trades are ever placed.</div>
+    </div>
+    <div class="pos-summary">
+      <div class="label" style="font-size:0.7rem;margin-bottom:6px;">Exness API (read-only)</div>
+      <div class="row"><div class="field"><label for="exAcct">Account number</label>
+        <input type="text" id="exAcct" inputmode="numeric" placeholder="e.g. 29000087004" autocomplete="off"></div></div>
+      <div class="row"><div class="field"><label for="exKey">API key (starts with exnsk-)</label>
+        <input type="text" id="exKey" placeholder="exnsk-..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="row"><div class="field"><label for="exPriv">Private key (stays on this phone only)</label>
+        <textarea id="exPriv" rows="3" placeholder="-----BEGIN PRIVATE KEY----- ... or the base64 key" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;background:transparent;color:var(--ink);border:1px solid var(--hairline);border-radius:8px;padding:6px;font-family:'JetBrains Mono',monospace;font-size:0.6rem;"></textarea></div></div>
+      <div class="row"><div class="field"><label for="exHost">Host</label>
+        <input type="text" id="exHost" value="https://api.exness.com" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <button class="btn-primary" id="exSave" type="button">Save on this phone</button>
+        <button class="btn-primary" id="exTest" type="button">Test connection</button>
+        <button class="btn-primary" id="exForget" type="button" style="background:transparent;border:1px solid var(--hairline);color:var(--ink-dim);">Forget</button>
+      </div>
+      <div class="mini-note" id="exOut" style="white-space:pre-wrap;margin-top:6px;">Saved only in this browser. Never sent anywhere except Exness when you press Test.</div>
+    </div>
+  </div>
+
   <div id="positionsView">
+
+    <div class="pos-summary" id="liveStrip" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;">
+      <div><div class="label" style="font-size:0.58rem;">Live XAUUSD</div><div id="lvPx" style="font-family:'JetBrains Mono',monospace;font-weight:700;">—</div><div class="mini-note" id="lvAge" style="margin:0;"></div></div>
+      <label style="display:flex;align-items:center;gap:5px;font-size:0.62rem;cursor:pointer;">
+        <input type="checkbox" id="lvTrack" style="width:16px;height:16px;accent-color:var(--gold);">Track live price
+      </label>
+      <button type="button" id="lvUse" class="btn-primary" style="padding:4px 8px;font-size:0.6rem;" title="Put the live price into the Entry box">Use as entry</button>
+    </div>
 
     <div class="pos-summary">
       <div class="pos-summary-top">
@@ -1246,6 +1286,7 @@
 
   const calcView = document.getElementById('calcView');
   const positionsView = document.getElementById('positionsView');
+  const settingsView = document.getElementById('settingsView');
   const tabBtns = document.querySelectorAll('#tabNav button');
 
   tabBtns.forEach(btn => {
@@ -1255,6 +1296,7 @@
       const tab = btn.getAttribute('data-tab');
       calcView.style.display = tab === 'calc' ? '' : 'none';
       positionsView.style.display = tab === 'positions' ? '' : 'none';
+      settingsView.style.display = tab === 'settings' ? '' : 'none';
       savePositionsState();
     });
   });
@@ -1282,7 +1324,9 @@
   }
   // No live price. Selected instrument: the Entry you are typing (else its latest entry).
   // The other instrument: the "price now" box (else its latest entry).
+  let LIVE_PX = null, LIVE_TRACK = false;
   function markFor(inst) {
+    if (LIVE_TRACK && LIVE_PX > 0 && inst === 'XAUUSD') return LIVE_PX;
     if (inst === instrument) {
       const e = parseFloat(posEntryEl.value);
       if (!isNaN(e) && e > 0) return e;
@@ -1923,6 +1967,112 @@
       }
     } catch (e) {}
   }
+
+
+  // ===================================================================================
+  // Live price + Exness read-only connection (no trades are ever placed)
+  // ===================================================================================
+  const lvPxEl = document.getElementById('lvPx'), lvAgeEl = document.getElementById('lvAge');
+  const lvTrackEl = document.getElementById('lvTrack'), lvSourceEl = document.getElementById('lvSource');
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+  let LIVE_AT = 0, lvTimer = null;
+
+  function lvRefreshUI() {
+    lvPxEl.textContent = LIVE_PX > 0 ? LIVE_PX.toFixed(2) : '—';
+    if (LIVE_AT) {
+      const a = Math.round((Date.now() - LIVE_AT) / 1000);
+      lvAgeEl.textContent = a + 's ago' + (LIVE_TRACK ? ' · tracking' : '');
+    } else lvAgeEl.textContent = lvSourceEl.value === 'manual' ? 'manual' : 'waiting…';
+  }
+  async function lvFetch() {
+    if (lvSourceEl.value !== 'public') return;
+    try {
+      const r = await fetch('https://xaus.com/api/v1/spot?compact=1', { cache: 'no-store' });
+      const j = await r.json();
+      const px = Number(j.spot_usd_oz ?? (j.xau && j.xau.price));
+      if (px > 0) {
+        const changed = px !== LIVE_PX;
+        LIVE_PX = px; LIVE_AT = Date.now();
+        if (changed && LIVE_TRACK) setTimeout(renderPositions, 0);
+      }
+    } catch (e) { lvAgeEl.textContent = 'price feed unreachable'; }
+    lvRefreshUI();
+  }
+  function lvStart() {
+    if (lvTimer) clearInterval(lvTimer);
+    lvFetch();
+    lvTimer = setInterval(lvFetch, 20000);
+  }
+  setInterval(lvRefreshUI, 1000);
+  lvTrackEl.addEventListener('change', () => {
+    LIVE_TRACK = lvTrackEl.checked; lsSet('lv-track', LIVE_TRACK ? '1' : '0');
+    lvRefreshUI(); setTimeout(renderPositions, 0);
+  });
+  lvSourceEl.addEventListener('change', () => { lsSet('lv-source', lvSourceEl.value); if (lvSourceEl.value === 'manual') { LIVE_PX = null; LIVE_AT = 0; lvRefreshUI(); setTimeout(renderPositions, 0); } else lvStart(); });
+  document.getElementById('lvUse').addEventListener('click', () => {
+    if (LIVE_PX > 0) { posEntryEl.value = LIVE_PX.toFixed(2); posEntryEl.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  if (lsGet('lv-source')) lvSourceEl.value = lsGet('lv-source');
+  if (lsGet('lv-track') === '1') { LIVE_TRACK = true; lvTrackEl.checked = true; }
+  lvStart();
+
+  // ---- Exness API (read-only test). Key material is kept only in this browser's localStorage. ----
+  const exEl = { acct: document.getElementById('exAcct'), key: document.getElementById('exKey'), priv: document.getElementById('exPriv'), host: document.getElementById('exHost'), out: document.getElementById('exOut') };
+  ['acct', 'key', 'priv', 'host'].forEach(k => { const v = lsGet('ex-' + k); if (v) exEl[k].value = v; });
+  document.getElementById('exSave').addEventListener('click', () => {
+    ['acct', 'key', 'priv', 'host'].forEach(k => lsSet('ex-' + k, exEl[k].value.trim()));
+    exEl.out.textContent = 'Saved on this phone.';
+  });
+  document.getElementById('exForget').addEventListener('click', () => {
+    ['acct', 'key', 'priv', 'host'].forEach(k => lsDel('ex-' + k)); exEl.priv.value = ''; exEl.key.value = ''; exEl.acct.value = '';
+    exEl.out.textContent = 'Removed from this phone.';
+  });
+  const b64u = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64 = str => { str = str.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, ''); while (str.length % 4) str += '='; return Uint8Array.from(atob(str), c => c.charCodeAt(0)); };
+  async function importPriv(text) {
+    let raw = text.trim();
+    raw = raw.replace(/-----[^-]+-----/g, '');
+    let der = fromB64(raw);
+    if (der.length === 32) { // raw seed -> wrap as PKCS#8
+      const pre = Uint8Array.from([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x04,0x22,0x04,0x20]);
+      const w = new Uint8Array(48); w.set(pre); w.set(der, 16); der = w;
+    }
+    return crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, false, ['sign']);
+  }
+  const EMPTY_HASH = '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU';
+  async function signedGet(host, path, cryptoKey, apiKey, asText) {
+    const ts = Date.now();
+    const payload = asText
+      ? { api_key: apiKey, idempotency_key: '', timestamp: String(ts), sign_version: '1', method: 'GET', path, body_hash: EMPTY_HASH }
+      : { api_key: apiKey, idempotency_key: '', timestamp: ts, sign_version: 1, method: 'GET', path, body_hash: EMPTY_HASH };
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const sig = await crypto.subtle.sign('Ed25519', cryptoKey, bytes);
+    const r = await fetch(host + path, { method: 'GET', headers: {
+      'EXN-API-KEY': apiKey, 'EXN-IDEMPOTENCY-KEY': '', 'EXN-TIMESTAMP': String(ts), 'EXN-SIGN-VERSION': '1',
+      'EXN-DATA': b64u(bytes), 'EXN-SIGN': b64u(sig) } });
+    const t = await r.text();
+    return { status: r.status, text: t };
+  }
+  document.getElementById('exTest').addEventListener('click', async () => {
+    const out = exEl.out; out.textContent = 'Testing…';
+    const acct = exEl.acct.value.trim(), apiKey = exEl.key.value.trim(), host = (exEl.host.value.trim() || 'https://api.exness.com').replace(/\/+$/, '');
+    if (!acct || !apiKey || !exEl.priv.value.trim()) { out.textContent = 'Fill account number, API key and private key first.'; return; }
+    if (!(window.crypto && crypto.subtle)) { out.textContent = 'This browser cannot do signing (no WebCrypto).'; return; }
+    let ck;
+    try { ck = await importPriv(exEl.priv.value); }
+    catch (e) { out.textContent = 'Could not read the private key (' + (e.message || e) + '). It may be in a different format. Tell me the first line only.'; return; }
+    const path = '/v1/configuration/accounts/' + encodeURIComponent(acct) + '/account';
+    try {
+      let res = await signedGet(host, path, ck, apiKey, false);
+      if (res.status === 401 || /1001/.test(res.text)) res = await signedGet(host, path, ck, apiKey, true);
+      let pretty = res.text; try { pretty = JSON.stringify(JSON.parse(res.text), null, 1); } catch (e) {}
+      out.textContent = 'HTTP ' + res.status + '\n' + pretty.slice(0, 900);
+    } catch (e) {
+      out.textContent = 'The browser blocked the request (' + (e.message || e) + '). This usually means Exness does not allow calls from a web page (CORS). Your key and settings are not the problem. Live price keeps coming from the public feed.';
+    }
+  });
 
   (async () => {
     await loadPositionsState();
