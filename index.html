@@ -900,6 +900,13 @@
             <input type="checkbox" id="noMarginChk" style="width:auto;height:auto">
             <span class="sp-l" style="margin:0">Profit only (ignore leverage / free margin)</span>
           </label>
+          <div class="so-pick" id="soMySl">
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" title="Size lots from the SL price you type instead of the preset distance">
+              <input type="checkbox" id="mySlChk" style="width:auto;height:auto">
+              <span class="sp-l" style="margin:0">My SL</span>
+            </label>
+            <input type="number" id="mySl" step="any" inputmode="decimal" placeholder="SL price" style="display:none;">
+          </div>
         </div>
       </div>
       <div class="acct-strip">
@@ -1669,6 +1676,22 @@
     syncSoPick();
     setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
   }));
+  // Optional: size lots from your own SL price (distance = |entry price - SL|) instead of the preset distance
+  let CUSTOM_SL_ON = false;
+  const mySlChk = document.getElementById('mySlChk');
+  const mySlEl = document.getElementById('mySl');
+  function customDist(p) {
+    if (!CUSTOM_SL_ON) return null;
+    const sl = parseFloat(mySlEl.value);
+    if (!(sl > 0) || !(p > 0) || sl === p) return null;
+    return Math.abs(p - sl);
+  }
+  mySlChk.addEventListener('change', () => {
+    CUSTOM_SL_ON = mySlChk.checked;
+    mySlEl.style.display = CUSTOM_SL_ON ? '' : 'none';
+    setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
+  });
+  mySlEl.addEventListener('input', () => setTimeout(renderPositions, 0));
   // Opt-out: size lots from balance / floating profit only, ignoring leverage and the free-margin cap
   let NO_MARGIN = false;
   const noMarginEl = document.getElementById('noMarginChk');
@@ -1732,6 +1755,7 @@
     const calcPrice = parseFloat(priceEl.value);
     const mark = markFor(inst);
     const p = mark !== null ? mark : calcPrice;
+    if (CUSTOM_SL_ON && !(customDist(p) > 0)) { posLotsEl.value = ''; hintEl.textContent = 'My SL is on: enter your SL price (different from the entry price).'; return; }
     const open = openTrades();
     const isSub = open.length > 0;
     const balance = balanceNow();
@@ -1740,7 +1764,7 @@
       if (!(balance > 0) || !(p > 0)) { posLotsEl.value = ''; hintEl.textContent = 'Enter the entry price to auto-size lots.'; return; }
       const lev = getLeverageFor(balance);
       if (FIRST_DIST[inst]) {
-        const D0 = FIRST_DIST[inst];
+        const D0 = (inst === 'XAUUSD' && customDist(p)) || FIRST_DIST[inst];
         // lots so that equity hits the stop-out level exactly D0 away, using balance and margin
         const thrB = NO_MARGIN ? 0 : thrPct();
         let l = balance / (cs * (D0 + (thrB / 100) * p / lev));
@@ -1766,7 +1790,11 @@
     const thr = NO_MARGIN ? 0 : thrPct();
     const realEq = balance + floating;
     const levNew = getLeverageFor(realEq);
-    const dist = stopDist(inst, p, levNew);
+    if (CUSTOM_SL_ON) {
+      const slv = parseFloat(mySlEl.value);
+      if ((dir === 'buy' && slv >= p) || (dir === 'sell' && slv <= p)) { posLotsEl.value = ''; hintEl.textContent = `Your SL must be ${dir === 'buy' ? 'below' : 'above'} the entry price for a ${dir}.`; return; }
+    }
+    const dist = customDist(p) || stopDist(inst, p, levNew);
     if (!(dist > 0)) { posLotsEl.value = ''; hintEl.textContent = 'No floating profit on this instrument to size from.'; return; }
     const pStar = dir === 'sell' ? p + dist : p - dist;
     const floatStar = open.reduce((t, tr) => {
@@ -1947,7 +1975,7 @@
 
   function savePositionsState() {
     const activeTab = document.querySelector('#tabNav button.active')?.getAttribute('data-tab') || 'calc';
-    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST, noMargin: NO_MARGIN };
+    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST, noMargin: NO_MARGIN, customSl: CUSTOM_SL_ON };
     try {
       window.storage.set('positions-state', JSON.stringify(state), false).catch(() => {});
     } catch (e) {}
@@ -1962,6 +1990,7 @@
         if (s.maxLot === 100 || s.maxLot === 200) { maxLot = s.maxLot; }
         if (s.reDist) ['XAUUSD', 'BTCUSD', 'XAGUSD'].forEach(k => { if (s.reDist[k] > 0) SUB_DIST[k] = s.reDist[k]; });
         if ([5, 15, 20, 30].includes(s.goldFirst)) { FIRST_DIST.XAUUSD = s.goldFirst; syncSoPick(); }
+        if (s.customSl === true) { CUSTOM_SL_ON = true; mySlChk.checked = true; mySlEl.style.display = ''; }
         if (s.noMargin === true) { NO_MARGIN = true; noMarginEl.checked = true; }
         if (s.otherPrices) otherPrices = Object.assign({ XAUUSD: '', BTCUSD: '', XAGUSD: '' }, s.otherPrices);
       }
