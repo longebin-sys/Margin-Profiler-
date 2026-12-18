@@ -965,6 +965,18 @@
           </div>
         </div>
       </div>
+      <div id="dirBox" class="modal-bg">
+        <div class="modal">
+          <h2>Open trade: Buy or Sell?</h2>
+          <div id="dirSummary" style="font-size:0.78rem;color:var(--ink-dim);margin-bottom:6px;"></div>
+          <div id="dirWarn" style="font-size:0.7rem;color:var(--rust);min-height:1em;"></div>
+          <div class="row" style="margin-top:12px; gap:10px;">
+            <button id="dirBuy" class="btn-primary" style="background:var(--teal);color:#0d1a18;">BUY</button>
+            <button id="dirSell" class="btn-primary" style="background:var(--rust);color:#fff;">SELL</button>
+          </div>
+          <div class="row" style="margin-top:8px;"><button id="dirCancel" class="btn-secondary">Cancel</button></div>
+        </div>
+      </div>
       <button id="clearPositionsBtn" class="btn-secondary">Clear all positions</button>
     </div>
 
@@ -1494,6 +1506,7 @@
               <div><div class="l">${isOpen ? 'Valued at' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
               <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized P/L' : 'Realized P/L'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
               <div style="grid-column: span 2;"><div class="l">Stop-out price</div><div class="v" style="color:var(--rust);">${stopOutText(pos)}</div></div>
+              <div style="grid-column: span 3;"><div class="l">Suggested TP (${TP_TICKS} ticks)</div><div class="v" style="color:var(--teal);">${d && pos.inst === 'XAUUSD' ? '$' + (d === 'buy' ? pos.entry + TP_TICKS / 100 : pos.entry - TP_TICKS / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + (d === 'buy' ? '+' : '-') + '$' + (TP_TICKS / 100) + ')' : '—'}</div></div>
               ${sp ? `<div class="split" style="grid-column: span 3;">Open as ${sp}</div>` : ''}
             </div>
           </div>`);
@@ -1666,6 +1679,7 @@
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
   const FIRST_DIST = { XAUUSD: 30, BTCUSD: 460, XAGUSD: 0.40 };
+  const TP_TICKS = 2000; // suggested take-profit distance for gold in ticks (100 ticks = $1)
   const SUB_DIST = { XAUUSD: 30, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
@@ -1783,7 +1797,7 @@
     }
 
     const floating = floatingAt();
-    if (!(floating > 0)) { posLotsEl.value = ''; hintEl.textContent = 'No floating profit yet — nothing to risk on the next trade.'; return; }
+    if (!CUSTOM_SL_ON && !(floating > 0)) { posLotsEl.value = ''; hintEl.textContent = 'No floating profit yet — nothing to risk on the next trade.'; return; }
     if (!(p > 0)) { posLotsEl.value = ''; hintEl.textContent = 'Enter the entry price to auto-size lots.'; return; }
     const dir = dirForNewTrade(p, inst);
     if (!dir) { posLotsEl.value = ''; hintEl.textContent = 'Enter a price different from the first entry.'; return; }
@@ -1802,7 +1816,9 @@
       return t + (dir === 'buy' ? (pStar - tr.entry) : (tr.entry - pStar)) * tr.lots * cs;
     }, 0);
     const marginOld = open.reduce((t, tr) => t + tr.lots * CS(tr.inst) * tr.entry / (tr.lev || levNew), 0);
-    let lots = (floatStar - (thr / 100) * marginOld) / (cs * (dist + (thr / 100) * p / levNew));
+    // My SL: the whole equity (balance + floating) is risked to the SL, so the balance counts too
+    const riskBase = CUSTOM_SL_ON ? balance : 0;
+    let lots = (riskBase + floatStar - (thr / 100) * marginOld) / (cs * (dist + (thr / 100) * p / levNew));
     let capped = false;
     const freeMargin = realEq - marginOld;
     const maxAffordable = freeMargin > 0 ? (freeMargin * levNew) / (cs * p) : 0;
@@ -1810,12 +1826,12 @@
     lots = Math.floor(lots * 100) / 100;
     if (!(lots >= 0.01)) {
       posLotsEl.value = '';
-      hintEl.textContent = capped ? 'Not enough free margin for another trade.' : `Floating profit would be gone before a ${distText(inst, dist)} move — no safe size.`;
+      hintEl.textContent = capped ? 'Not enough free margin for another trade.' : (CUSTOM_SL_ON ? `Equity would be gone before your SL (${distText(inst, dist)} away) — no safe size.` : `Floating profit would be gone before a ${distText(inst, dist)} move — no safe size.`);
       return;
     }
     posLotsEl.value = lots.toFixed(2);
     const crossNote = openTrades(inst).length === 0 ? ` (other instrument's profit used)` : '';
-    hintEl.textContent = `Floating profit ${fmtUSD(floating)} only${crossNote} — account stop-out ${distText(inst, dist)} away @ ${p}` + (capped ? ' · capped by free margin' : '') + (NO_MARGIN ? ' · profit only, margin ignored' : '');
+    hintEl.textContent = (CUSTOM_SL_ON ? `My SL: whole equity ${fmtUSD(realEq)} risked — account blows at your SL, ${distText(inst, dist)} away @ ${p}` : `Floating profit ${fmtUSD(floating)} only${crossNote} — account stop-out ${distText(inst, dist)} away @ ${p}`) + (capped ? ' · capped by free margin' : '') + (NO_MARGIN ? ' · profit only, margin ignored' : '');
   }
 
   // Live stop-out price for the trade being typed (before pressing Add).
@@ -1880,6 +1896,28 @@
     return d.innerHTML;
   }
 
+  // Buy/Sell pop-out shown when you press Add
+  let dirPicked = null;
+  const dirBox = document.getElementById('dirBox');
+  function openDirBox(entry, lots) {
+    const inst = instrument;
+    document.getElementById('dirSummary').textContent = `${lots.toFixed(2)} lots @ $${entry} — choose the direction for this trade.`;
+    const known = openTrades(inst).find(p => p.dir);
+    const w = [];
+    if (known) w.push(`Your open trades are ${known.dir.toUpperCase()}; the lot size was worked out for adding to ${known.dir.toUpperCase()}.`);
+    if (CUSTOM_SL_ON) {
+      const sl = parseFloat(mySlEl.value);
+      if (sl > 0) w.push(`Your SL is ${sl < entry ? 'below' : 'above'} the entry, so that is a ${sl < entry ? 'BUY' : 'SELL'}.`);
+    }
+    document.getElementById('dirWarn').textContent = w.join(' ');
+    dirBox.style.display = 'flex';
+  }
+  const pickDir = d => { dirPicked = d; dirBox.style.display = 'none'; addPositionBtn.click(); };
+  document.getElementById('dirBuy').addEventListener('click', () => pickDir('buy'));
+  document.getElementById('dirSell').addEventListener('click', () => pickDir('sell'));
+  document.getElementById('dirCancel').addEventListener('click', () => { dirBox.style.display = 'none'; });
+  dirBox.addEventListener('click', (e) => { if (e.target === dirBox) dirBox.style.display = 'none'; });
+
   addPositionBtn.addEventListener('click', () => {
     const entry = parseFloat(posEntryEl.value);
     const lots = parseFloat(posLotsEl.value);
@@ -1894,11 +1932,14 @@
     posEntryEl.style.borderColor = 'var(--hairline)';
     posLotsEl.style.borderColor = 'var(--hairline)';
 
+    if (!dirPicked) { openDirBox(entry, lots); return; }
+    const chosenDir = dirPicked; dirPicked = null;
+
     const inst = instrument;
     const hadOpen = openTrades().length > 0;
     const eqAtOpen = hadOpen ? floatingAt() : balanceNow();
     const levAtOpen = getLeverageFor(eqAtOpen);
-    const newDir = dirForNewTrade(entry, inst);
+    const newDir = chosenDir;
     if (newDir) openTrades(inst).forEach(p => { if (!p.dir) p.dir = newDir; });
 
     const newPos = {
