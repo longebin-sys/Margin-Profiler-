@@ -833,6 +833,21 @@
       <div class="mini-note">The live price is spot XAUUSD from a free public feed, so it can differ from Exness by a few cents. It is only used for lot sizing. No trades are ever placed.</div>
     </div>
     <div class="pos-summary">
+      <div class="label" style="font-size:0.7rem;margin-bottom:6px;">Telegram channel</div>
+      <div class="row"><div class="field"><label for="tgToken">Bot token</label>
+        <input type="password" id="tgToken" placeholder="123456:ABC-DEF..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="row"><div class="field"><label for="tgChat">Channel (@channelname or -100… id)</label>
+        <input type="text" id="tgChat" placeholder="@mychannel" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:6px;cursor:pointer;"><input type="checkbox" id="tgOn" style="width:auto;height:auto"> Send a message when I add a trade</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:4px;cursor:pointer;"><input type="checkbox" id="tgLots" style="width:auto;height:auto"> Include my lot size in the message</label>
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <button class="btn-primary" id="tgSave" type="button">Save on this phone</button>
+        <button class="btn-primary" id="tgTest" type="button">Send test</button>
+        <button class="btn-primary" id="tgForget" type="button" style="background:transparent;border:1px solid var(--hairline);color:var(--ink-dim);">Forget</button>
+      </div>
+      <div class="mini-note" id="tgOut" style="white-space:pre-wrap;margin-top:6px;">Token and channel stay on this phone and are sent only to Telegram. The bot must be an admin of the channel with permission to post.</div>
+    </div>
+    <div class="pos-summary">
       <div class="label" style="font-size:0.7rem;margin-bottom:6px;">Exness API (read-only)</div>
       <div class="row"><div class="field"><label for="exAcct">Account number</label>
         <input type="text" id="exAcct" inputmode="numeric" placeholder="e.g. 29000087004" autocomplete="off"></div></div>
@@ -1944,6 +1959,7 @@
 
     renderPositions();
     savePositionsState();
+    tgNotifyTrade(newPos);
   });
 
   const closeAllBox = document.getElementById('closeAllBox');
@@ -2121,6 +2137,55 @@
     } catch (e) {
       out.textContent = 'The browser blocked the request (' + (e.message || e) + '). This usually means Exness does not allow calls from a web page (CORS). Your key and settings are not the problem. Live price keeps coming from the public feed.';
     }
+  });
+
+
+  // ---- Telegram: post a message to your channel when you add an open trade ----
+  const tgEl = { token: document.getElementById('tgToken'), chat: document.getElementById('tgChat'), on: document.getElementById('tgOn'), lots: document.getElementById('tgLots'), out: document.getElementById('tgOut') };
+  tgEl.token.value = lsGet('tg-token') || ''; tgEl.chat.value = lsGet('tg-chat') || '';
+  tgEl.on.checked = lsGet('tg-on') === '1'; tgEl.lots.checked = lsGet('tg-lots') === '1';
+  function tgToast(msg) {
+    let t = document.getElementById('tgToast');
+    if (!t) { t = document.createElement('div'); t.id = 'tgToast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1d1d;color:#f3ead7;border:1px solid var(--hairline);border-radius:10px;padding:8px 12px;font-size:0.75rem;z-index:9999;max-width:90%;text-align:center;'; document.body.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3500);
+  }
+  async function tgSend(text) {
+    const token = tgEl.token.value.trim(), chat = tgEl.chat.value.trim();
+    if (!token || !chat) return { ok: false, err: 'Add the bot token and channel in Settings first.' };
+    try {
+      const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }) });
+      const j = await r.json();
+      return j.ok ? { ok: true } : { ok: false, err: j.description || ('HTTP ' + r.status) };
+    } catch (e) { return { ok: false, err: 'Could not reach Telegram (' + (e.message || e) + ')' }; }
+  }
+  function tgTradeText(pos) {
+    const buy = pos.dir === 'buy';
+    const f = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const lines = [(buy ? '🟢 BUY' : '🔴 SELL') + ' XAUUSD @ ' + f(pos.entry)];
+    lines.push('Stop-out: ' + stopOutText(pos));
+    TP_LEVELS.forEach((t, n) => lines.push('TP' + (n + 1) + ': ' + f(buy ? pos.entry + t / 100 : pos.entry - t / 100) + ' (' + (buy ? '+' : '-') + '$' + (t / 100) + ')'));
+    if (tgEl.lots.checked) lines.push('Lots: ' + pos.lots.toFixed(2));
+    return lines.join('\n');
+  }
+  async function tgNotifyTrade(pos) {
+    if (!tgEl.on.checked || pos.close !== null || pos.inst !== 'XAUUSD' || !pos.dir) return;
+    const r = await tgSend(tgTradeText(pos));
+    tgToast(r.ok ? 'Telegram: message sent ✓' : 'Telegram failed: ' + r.err);
+  }
+  document.getElementById('tgSave').addEventListener('click', () => {
+    lsSet('tg-token', tgEl.token.value.trim()); lsSet('tg-chat', tgEl.chat.value.trim());
+    lsSet('tg-on', tgEl.on.checked ? '1' : '0'); lsSet('tg-lots', tgEl.lots.checked ? '1' : '0');
+    tgEl.out.textContent = 'Saved on this phone.';
+  });
+  document.getElementById('tgForget').addEventListener('click', () => {
+    ['tg-token', 'tg-chat', 'tg-on', 'tg-lots'].forEach(lsDel);
+    tgEl.token.value = ''; tgEl.chat.value = ''; tgEl.on.checked = false; tgEl.lots.checked = false;
+    tgEl.out.textContent = 'Removed from this phone.';
+  });
+  document.getElementById('tgTest').addEventListener('click', async () => {
+    tgEl.out.textContent = 'Sending…';
+    const r = await tgSend('✅ Test message from Position Margin');
+    tgEl.out.textContent = r.ok ? 'Sent. Check your channel.' : 'Failed: ' + r.err;
   });
 
   (async () => {
