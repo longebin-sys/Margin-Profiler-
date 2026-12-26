@@ -838,7 +838,7 @@
         <input type="password" id="tgToken" placeholder="123456:ABC-DEF..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
       <div class="row"><div class="field"><label for="tgChat">Channel (@channelname or -100… id)</label>
         <input type="text" id="tgChat" placeholder="@mychannel" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
-      <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:6px;cursor:pointer;"><input type="checkbox" id="tgOn" style="width:auto;height:auto"> Send a message when I add a trade</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:6px;cursor:pointer;"><input type="checkbox" id="tgOn" style="width:auto;height:auto"> Send messages when I add or close a trade</label>
       <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:4px;cursor:pointer;"><input type="checkbox" id="tgLots" style="width:auto;height:auto"> Include my lot size in the message</label>
       <div style="display:flex;gap:6px;margin-top:8px;">
         <button class="btn-primary" id="tgSave" type="button">Save on this phone</button>
@@ -1684,7 +1684,7 @@
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
   const FIRST_DIST = { XAUUSD: 3, BTCUSD: 460, XAGUSD: 0.40 };
-  const TP_LEVELS = [2100, 3600]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
+  const TP_LEVELS = [2700, 3600]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
   const SUB_DIST = { XAUUSD: 3, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
@@ -1993,11 +1993,13 @@
       else { inp.style.borderColor = 'var(--hairline)'; prices[inp.getAttribute('data-inst')] = v; }
     });
     if (!ok) return;
-    positions.forEach(p => { if (isOpenPos(p) && prices[p.inst]) p.close = prices[p.inst]; });
+    const closing = positions.filter(p => isOpenPos(p) && prices[p.inst]);
+    closing.forEach(p => { p.close = prices[p.inst]; });
     posEntryEl.value = '';
     closeAllBox.style.display = 'none';
     renderPositions();
     savePositionsState();
+    (async () => { for (const p of closing) await tgNotifyClose(p); })();
   });
 
   clearPositionsBtn.addEventListener('click', () => {
@@ -2149,13 +2151,13 @@
     if (!t) { t = document.createElement('div'); t.id = 'tgToast'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1d1d;color:#f3ead7;border:1px solid var(--hairline);border-radius:10px;padding:8px 12px;font-size:0.75rem;z-index:9999;max-width:90%;text-align:center;'; document.body.appendChild(t); }
     t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3500);
   }
-  async function tgSend(text) {
+  async function tgSend(text, replyTo) {
     const token = tgEl.token.value.trim(), chat = tgEl.chat.value.trim();
     if (!token || !chat) return { ok: false, err: 'Add the bot token and channel in Settings first.' };
     try {
-      const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }) });
+      const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(replyTo ? { chat_id: chat, text, reply_to_message_id: replyTo, allow_sending_without_reply: true } : { chat_id: chat, text }) });
       const j = await r.json();
-      return j.ok ? { ok: true } : { ok: false, err: j.description || ('HTTP ' + r.status) };
+      return j.ok ? { ok: true, id: j.result && j.result.message_id } : { ok: false, err: j.description || ('HTTP ' + r.status) };
     } catch (e) { return { ok: false, err: 'Could not reach Telegram (' + (e.message || e) + ')' }; }
   }
   function tgTradeText(pos) {
@@ -2170,7 +2172,23 @@
   async function tgNotifyTrade(pos) {
     if (!tgEl.on.checked || pos.close !== null || pos.inst !== 'XAUUSD' || !pos.dir) return;
     const r = await tgSend(tgTradeText(pos));
+    if (r.ok && r.id) { pos.tgMsg = r.id; savePositionsState(); }
     tgToast(r.ok ? 'Telegram: message sent ✓' : 'Telegram failed: ' + r.err);
+  }
+  // Closing message, posted as a reply to the message that announced the trade (only trades that were announced)
+  async function tgNotifyClose(pos) {
+    if (!tgEl.on.checked || !pos.tgMsg || pos.close === null || !pos.dir) return;
+    const buy = pos.dir === 'buy';
+    const f = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const move = buy ? pos.close - pos.entry : pos.entry - pos.close;
+    const ticks = Math.round(move * 100);
+    const sign = ticks >= 0 ? '+' : '-';
+    const lines = [(ticks >= 0 ? '✅ CLOSED ' : '❌ CLOSED ') + (buy ? 'BUY' : 'SELL') + ' XAUUSD',
+      'Entry ' + f(pos.entry) + ' → Close ' + f(pos.close),
+      'Result: ' + sign + Math.abs(ticks).toLocaleString('en-US') + ' ticks (' + sign + '$' + f(Math.abs(move)) + ' move)'];
+    if (tgEl.lots.checked) { const pl = move * pos.lots * 100; lines.push('P/L: ' + (pl >= 0 ? '+$' : '-$') + f(Math.abs(pl)) + ' (' + pos.lots.toFixed(2) + ' lots)'); }
+    const r = await tgSend(lines.join('\n'), pos.tgMsg);
+    tgToast(r.ok ? 'Telegram: close message sent ✓' : 'Telegram failed: ' + r.err);
   }
   document.getElementById('tgSave').addEventListener('click', () => {
     lsSet('tg-token', tgEl.token.value.trim()); lsSet('tg-chat', tgEl.chat.value.trim());
