@@ -904,11 +904,11 @@
           <div id="soSub"></div>
           <div class="so-pick" id="soPick" title="Gold first-entry stop-out distance in $">
             <span class="sp-l">Gold 1st $</span>
-            <input type="number" id="firstDist" step="any" min="0" inputmode="decimal" value="3">
+            <input type="number" id="firstDist" step="any" min="0" inputmode="decimal" value="7">
           </div>
           <div class="so-pick" id="soRe">
             <span class="sp-l" id="reEntryLbl">Re-entry $</span>
-            <input type="number" id="reEntryDist" step="any" min="0" inputmode="decimal" value="3">
+            <input type="number" id="reEntryDist" step="any" min="0" inputmode="decimal" value="7">
           </div>
           <label class="so-pick" id="soNoMargin" style="cursor:pointer" title="Size lots from profit only: ignore leverage and free margin">
             <input type="checkbox" id="noMarginChk" style="width:auto;height:auto">
@@ -1685,9 +1685,9 @@
   });
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
-  const FIRST_DIST = { XAUUSD: 3, BTCUSD: 460, XAGUSD: 0.40 };
-  const TP_LEVELS = [2700]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
-  const SUB_DIST = { XAUUSD: 3, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
+  const FIRST_DIST = { XAUUSD: 7, BTCUSD: 460, XAGUSD: 0.40 };
+  const TP_LEVELS = [7000]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
+  const SUB_DIST = { XAUUSD: 7, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
   // Typeable gold stop-out distance. With no trade open it is the first-entry distance; once a trade is open it
