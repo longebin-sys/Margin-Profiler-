@@ -838,6 +838,8 @@
         <input type="password" id="tgToken" placeholder="123456:ABC-DEF..." autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
       <div class="row"><div class="field"><label for="tgChat">Channel (@channelname or -100… id)</label>
         <input type="text" id="tgChat" placeholder="@mychannel" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="row"><div class="field"><label for="tgTf">Timeframe shown in the message</label>
+        <input type="text" id="tgTf" value="M5" placeholder="M5" autocomplete="off" autocapitalize="characters" spellcheck="false"></div></div>
       <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:6px;cursor:pointer;"><input type="checkbox" id="tgOn" style="width:auto;height:auto"> Send messages when I add or close a trade</label>
       <label style="display:flex;align-items:center;gap:6px;font-size:0.7rem;margin-top:4px;cursor:pointer;"><input type="checkbox" id="tgLots" style="width:auto;height:auto"> Include my lot size in the message</label>
       <div style="display:flex;gap:6px;margin-top:8px;">
@@ -1511,7 +1513,7 @@
               <div><div class="l">${isOpen ? 'Valued at' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
               <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized P/L' : 'Realized P/L'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
               <div style="grid-column: span 2;"><div class="l">Stop-out price</div><div class="v" style="color:var(--rust);">${stopOutText(pos)}</div></div>
-              ${TP_LEVELS.map((t, n) => `<div style="grid-column: span 3;"><div class="l">Suggested TP${n + 1} (${t} ticks)</div><div class="v" style="color:var(--teal);">${d && pos.inst === 'XAUUSD' ? '$' + (d === 'buy' ? pos.entry + t / 100 : pos.entry - t / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + (d === 'buy' ? '+' : '-') + '$' + (t / 100) + ')' : '—'}</div></div>`).join('')}
+              ${TP_LEVELS.map((t, n) => `<div style="grid-column: span 3;"><div class="l">Suggested TP${TP_LEVELS.length > 1 ? n + 1 : ''} (${t} ticks)</div><div class="v" style="color:var(--teal);">${d && pos.inst === 'XAUUSD' ? '$' + (d === 'buy' ? pos.entry + t / 100 : pos.entry - t / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + (d === 'buy' ? '+' : '-') + '$' + (t / 100) + ')' : '—'}</div></div>`).join('')}
               ${sp ? `<div class="split" style="grid-column: span 3;">Open as ${sp}</div>` : ''}
             </div>
           </div>`);
@@ -1684,7 +1686,7 @@
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
   const FIRST_DIST = { XAUUSD: 3, BTCUSD: 460, XAGUSD: 0.40 };
-  const TP_LEVELS = [2700, 3600]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
+  const TP_LEVELS = [2700]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
   const SUB_DIST = { XAUUSD: 3, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
@@ -2143,8 +2145,8 @@
 
 
   // ---- Telegram: post a message to your channel when you add an open trade ----
-  const tgEl = { token: document.getElementById('tgToken'), chat: document.getElementById('tgChat'), on: document.getElementById('tgOn'), lots: document.getElementById('tgLots'), out: document.getElementById('tgOut') };
-  tgEl.token.value = lsGet('tg-token') || ''; tgEl.chat.value = lsGet('tg-chat') || '';
+  const tgEl = { token: document.getElementById('tgToken'), chat: document.getElementById('tgChat'), tf: document.getElementById('tgTf'), on: document.getElementById('tgOn'), lots: document.getElementById('tgLots'), out: document.getElementById('tgOut') };
+  tgEl.token.value = lsGet('tg-token') || ''; tgEl.chat.value = lsGet('tg-chat') || ''; tgEl.tf.value = lsGet('tg-tf') || 'M5';
   tgEl.on.checked = lsGet('tg-on') === '1'; tgEl.lots.checked = lsGet('tg-lots') === '1';
   function tgToast(msg) {
     let t = document.getElementById('tgToast');
@@ -2163,9 +2165,10 @@
   function tgTradeText(pos) {
     const buy = pos.dir === 'buy';
     const f = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const lines = [(buy ? '🟢 BUY' : '🔴 SELL') + ' XAUUSD @ ' + f(pos.entry)];
-    lines.push('Stop-out: ' + stopOutText(pos));
-    TP_LEVELS.forEach((t, n) => lines.push('TP' + (n + 1) + ': ' + f(buy ? pos.entry + t / 100 : pos.entry - t / 100) + ' (' + (buy ? '+' : '-') + '$' + (t / 100) + ')'));
+    const lines = [(buy ? '🟢 BUY' : '🔴 SELL') + ' XAUUSD @ ' + f(pos.entry) + ' or Current price'];
+    lines.push('TF: ' + (tgEl.tf.value.trim() || 'M5'));
+    lines.push('SL: ' + stopOutText(pos));
+    TP_LEVELS.forEach((t, n) => lines.push('TP' + (TP_LEVELS.length > 1 ? n + 1 : '') + ': ' + f(buy ? pos.entry + t / 100 : pos.entry - t / 100) + ' (' + (buy ? '+' : '-') + '$' + (t / 100) + ')'));
     if (tgEl.lots.checked) lines.push('Lots: ' + pos.lots.toFixed(2));
     return lines.join('\n');
   }
@@ -2191,13 +2194,13 @@
     tgToast(r.ok ? 'Telegram: close message sent ✓' : 'Telegram failed: ' + r.err);
   }
   document.getElementById('tgSave').addEventListener('click', () => {
-    lsSet('tg-token', tgEl.token.value.trim()); lsSet('tg-chat', tgEl.chat.value.trim());
+    lsSet('tg-token', tgEl.token.value.trim()); lsSet('tg-chat', tgEl.chat.value.trim()); lsSet('tg-tf', tgEl.tf.value.trim() || 'M5');
     lsSet('tg-on', tgEl.on.checked ? '1' : '0'); lsSet('tg-lots', tgEl.lots.checked ? '1' : '0');
     tgEl.out.textContent = 'Saved on this phone.';
   });
   document.getElementById('tgForget').addEventListener('click', () => {
-    ['tg-token', 'tg-chat', 'tg-on', 'tg-lots'].forEach(lsDel);
-    tgEl.token.value = ''; tgEl.chat.value = ''; tgEl.on.checked = false; tgEl.lots.checked = false;
+    ['tg-token', 'tg-chat', 'tg-on', 'tg-lots', 'tg-tf'].forEach(lsDel);
+    tgEl.token.value = ''; tgEl.chat.value = ''; tgEl.tf.value = 'M5'; tgEl.on.checked = false; tgEl.lots.checked = false;
     tgEl.out.textContent = 'Removed from this phone.';
   });
   document.getElementById('tgTest').addEventListener('click', async () => {
