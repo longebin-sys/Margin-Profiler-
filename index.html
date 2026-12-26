@@ -1513,7 +1513,7 @@
               <div><div class="l">${isOpen ? 'Valued at' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
               <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized P/L' : 'Realized P/L'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
               <div style="grid-column: span 2;"><div class="l">Stop-out price</div><div class="v" style="color:var(--rust);">${stopOutText(pos)}</div></div>
-              ${TP_LEVELS.map((t, n) => `<div style="grid-column: span 3;"><div class="l">Suggested TP${TP_LEVELS.length > 1 ? n + 1 : ''} (${t} ticks)</div><div class="v" style="color:var(--teal);">${d && pos.inst === 'XAUUSD' ? '$' + (d === 'buy' ? pos.entry + t / 100 : pos.entry - t / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + (d === 'buy' ? '+' : '-') + '$' + (t / 100) + ')' : '—'}</div></div>`).join('')}
+              ${TP_LEVELS.map((t, n) => { const tp = pos.inst === 'XAUUSD' ? tpPriceFor(pos, t) : null; const dd = pos.dir || effDir(pos, markFor(pos.inst)); return `<div style="grid-column: span 3;"><div class="l">Suggested TP${TP_LEVELS.length > 1 ? n + 1 : ''} (${t} ticks)</div><div class="v" style="color:var(--teal);">${tp !== null && dd ? '$' + tp.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</div></div>`; }).join('')}
               ${sp ? `<div class="split" style="grid-column: span 3;">Open as ${sp}</div>` : ''}
             </div>
           </div>`);
@@ -1686,6 +1686,14 @@
 
   // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
   const FIRST_DIST = { XAUUSD: 7, BTCUSD: 460, XAGUSD: 0.40 };
+  // TP price for a trade: the first open trade of the same direction sets it; later entries share that same TP price.
+  function tpPriceFor(pos, ticks) {
+    const dir = pos.dir || effDir(pos, markFor(pos.inst));
+    if (!dir) return null;
+    let base = pos;
+    if (isOpenPos(pos)) { const first = positions.find(p => p.inst === pos.inst && isOpenPos(p) && (p.dir || dir) === dir); if (first) base = first; }
+    return dir === 'buy' ? base.entry + ticks / 100 : base.entry - ticks / 100;
+  }
   const TP_LEVELS = [7000]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
   const SUB_DIST = { XAUUSD: 7, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
@@ -2164,11 +2172,12 @@
   }
   function tgTradeText(pos) {
     const buy = pos.dir === 'buy';
-    const f = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const lines = [(buy ? '🟢 BUY' : '🔴 SELL') + ' XAUUSD @ ' + f(pos.entry) + ' or Current price'];
+    const so = pos.so || stopOutPrice(pos, pos.dir);
+    const tp = tpPriceFor(pos, TP_LEVELS[0]);
+    const lines = [(buy ? 'BUY' : 'SELL') + ' XAUUSD @ ' + pos.entry.toFixed(2) + ' or Current price'];
     lines.push('TF: ' + (tgEl.tf.value.trim() || 'M5'));
-    lines.push('SL: ' + stopOutText(pos));
-    TP_LEVELS.forEach((t, n) => lines.push('TP' + (TP_LEVELS.length > 1 ? n + 1 : '') + ': ' + f(buy ? pos.entry + t / 100 : pos.entry - t / 100) + ' (' + (buy ? '+' : '-') + '$' + (t / 100) + ')'));
+    lines.push('SL: ' + (so ? so.toFixed(2) : '—'));
+    lines.push('TP: ' + (tp !== null ? tp.toFixed(2) : '—'));
     if (tgEl.lots.checked) lines.push('Lots: ' + pos.lots.toFixed(2));
     return lines.join('\n');
   }
@@ -2182,13 +2191,13 @@
   async function tgNotifyClose(pos) {
     if (!tgEl.on.checked || !pos.tgMsg || pos.close === null || !pos.dir) return;
     const buy = pos.dir === 'buy';
-    const f = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const f = n => n.toFixed(2);
     const move = buy ? pos.close - pos.entry : pos.entry - pos.close;
     const ticks = Math.round(move * 100);
     const sign = ticks >= 0 ? '+' : '-';
     const lines = [(ticks >= 0 ? '✅ CLOSED ' : '❌ CLOSED ') + (buy ? 'BUY' : 'SELL') + ' XAUUSD',
       'Entry ' + f(pos.entry) + ' → Close ' + f(pos.close),
-      'Result: ' + sign + Math.abs(ticks).toLocaleString('en-US') + ' ticks (' + sign + '$' + f(Math.abs(move)) + ' move)'];
+      'Result: ' + sign + Math.abs(ticks) + ' ticks (' + sign + '$' + f(Math.abs(move)) + ' move)'];
     if (tgEl.lots.checked) { const pl = move * pos.lots * 100; lines.push('P/L: ' + (pl >= 0 ? '+$' : '-$') + f(Math.abs(pl)) + ' (' + pos.lots.toFixed(2) + ' lots)'); }
     const r = await tgSend(lines.join('\n'), pos.tgMsg);
     tgToast(r.ok ? 'Telegram: close message sent ✓' : 'Telegram failed: ' + r.err);
