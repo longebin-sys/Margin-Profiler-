@@ -670,15 +670,9 @@
     <p>Exness leverage calculator — equity, instrument, and lot size in, required margin out.</p>
   </header>
 
-  <div class="inst-bar">
-    <span>Instrument</span>
-    <div class="mini-toggle" id="instToggle">
-      <button data-inst="XAUUSD" class="active">XAUUSD</button>
-    </div>
-  </div>
-
   <div class="tab-nav" id="tabNav">
-    <button data-tab="positions" class="active">Positions</button>
+    <button data-tab="positions" class="active">Gold</button>
+    <button data-tab="btc">BTCUSD</button>
     <button data-tab="calc">Calculator</button>
     <button data-tab="settings">Settings</button>
   </div>
@@ -826,11 +820,11 @@
       <div class="row"><div class="field">
         <label for="lvSource">Price source</label>
         <select id="lvSource" style="width:100%;height:30px;background:transparent;color:var(--ink);border:1px solid var(--hairline);border-radius:8px;">
-          <option value="public">Public gold price (about 30-60 s old)</option>
+          <option value="public">Public prices (gold about 30-60 s old, BTC live)</option>
           <option value="manual">Manual only</option>
         </select>
       </div></div>
-      <div class="mini-note">The live price is spot XAUUSD from a free public feed, so it can differ from Exness by a few cents. It is only used for lot sizing. No trades are ever placed.</div>
+      <div class="mini-note">The live prices are spot XAUUSD and spot BTC/USD from free public feeds, so they can differ from Exness (a few cents on gold, a few dollars on BTC). It is only used for lot sizing. No trades are ever placed.</div>
     </div>
     <div class="pos-summary">
       <div class="label" style="font-size:0.7rem;margin-bottom:6px;">Telegram channel</div>
@@ -871,7 +865,7 @@
   <div id="positionsView">
 
     <div class="pos-summary" id="liveStrip" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;">
-      <div><div class="label" style="font-size:0.58rem;">Live XAUUSD</div><div id="lvPx" style="font-family:'JetBrains Mono',monospace;font-weight:700;">—</div><div class="mini-note" id="lvAge" style="margin:0;"></div></div>
+      <div><div class="label" style="font-size:0.58rem;" id="lvName">Live XAUUSD</div><div id="lvPx" style="font-family:'JetBrains Mono',monospace;font-weight:700;">—</div><div class="mini-note" id="lvAge" style="margin:0;"></div></div>
       <label style="display:flex;align-items:center;gap:5px;font-size:0.62rem;cursor:pointer;">
         <input type="checkbox" id="lvTrack" style="width:16px;height:16px;accent-color:var(--gold);">Track live price
       </label>
@@ -903,7 +897,7 @@
           <div id="soBig">—</div>
           <div id="soSub"></div>
           <div class="so-pick" id="soPick" title="Gold first-entry stop-out distance in $">
-            <span class="sp-l">Gold 1st $</span>
+            <span class="sp-l" id="firstLbl">Gold 1st $</span>
             <input type="number" id="firstDist" step="any" min="0" inputmode="decimal" value="7">
           </div>
           <div class="so-pick" id="soRe">
@@ -961,7 +955,7 @@
     <div id="positionsList"></div>
 
     <div style="margin-top:8px;">
-      <button id="closeAllBtn" class="btn-primary" style="margin-bottom:8px;">Close all open trades</button>
+      <button id="closeAllBtn" class="btn-primary" style="margin-bottom:8px;">Close all open GOLD trades</button>
       <div id="closeAllBox" class="modal-bg">
         <div class="modal">
           <h2>Close all open trades</h2>
@@ -984,7 +978,7 @@
           <div class="row" style="margin-top:8px;"><button id="dirCancel" class="btn-secondary">Cancel</button></div>
         </div>
       </div>
-      <button id="clearPositionsBtn" class="btn-secondary">Clear all positions</button>
+      <button id="clearPositionsBtn" class="btn-secondary">Clear all GOLD positions</button>
     </div>
 
   </div>
@@ -1320,9 +1314,23 @@
       tabBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.getAttribute('data-tab');
+      const isPos = tab === 'positions' || tab === 'btc';
       calcView.style.display = tab === 'calc' ? '' : 'none';
-      positionsView.style.display = tab === 'positions' ? '' : 'none';
+      positionsView.style.display = isPos ? '' : 'none';
       settingsView.style.display = tab === 'settings' ? '' : 'none';
+      if (isPos) {
+        const next = tab === 'btc' ? 'BTCUSD' : 'XAUUSD';
+        if (next !== instrument) {
+          instrument = next;
+          newDirChoice = null;
+          manualLots = false;
+          posEntryEl.value = '';
+          posLotsEl.value = '';
+          render();
+        }
+        syncInstUI();
+        renderPositions();
+      }
       savePositionsState();
     });
   });
@@ -1338,6 +1346,9 @@
   let otherPrices = { XAUUSD: '', BTCUSD: '', XAGUSD: '' }; // "price now" of instruments that are NOT selected
   let newDirChoice = null; // Buy/Sell pick when a new instrument is added next to an open one
   const instLabel = i => INST[i].label;
+  // Suggested take-profit distances in ticks (100 ticks = $1): gold 7000 ($70), BTCUSD 95000 ($950)
+  const TP_BY = { XAUUSD: [7000], BTCUSD: [95000] };
+  const tpLevels = i => TP_BY[i] || [];
   const isOpenPos = p => p.close === null || p.close === undefined || isNaN(p.close);
   const thrPct = () => (accountTypeEl.value.split(',').map(Number)[0]) || 0;
 
@@ -1350,9 +1361,10 @@
   }
   // No live price. Selected instrument: the Entry you are typing (else its latest entry).
   // The other instrument: the "price now" box (else its latest entry).
-  let LIVE_PX = null, LIVE_TRACK = false;
+  const LIVE = { XAUUSD: null, BTCUSD: null };
+  let LIVE_TRACK = false;
   function markFor(inst) {
-    if (LIVE_TRACK && LIVE_PX > 0 && inst === 'XAUUSD') return LIVE_PX;
+    if (LIVE_TRACK && LIVE[inst] > 0) return LIVE[inst];
     if (inst === instrument) {
       const e = parseFloat(posEntryEl.value);
       if (!isNaN(e) && e > 0) return e;
@@ -1461,7 +1473,7 @@
       const c = currentDirChoice();
       dirWrap.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.getAttribute('data-dir') === c));
     }
-    const others = Object.keys(INST).filter(i => i !== instrument && openTrades(i).length > 0);
+    const others = Object.keys(INST).filter(i => i !== instrument && openTrades(i).length > 0 && !(LIVE_TRACK && LIVE[i] > 0));
     const wrap = document.getElementById('posOtherWrap');
     wrap.style.display = others.length ? '' : 'none';
     const key = others.join(',');
@@ -1480,17 +1492,19 @@
   function renderPositions() {
     let totalPL = 0, anyPL = false, ordersOpen = 0, ordersClosed = 0;
 
-    if (positions.length === 0) {
-      positionsListEl.innerHTML = '<div class="pos-empty">No positions yet — add your first entry above.</div>';
+    if (!positions.some(p => p.inst === instrument)) {
+      positionsListEl.innerHTML = '<div class="pos-empty">No ' + instLabel(instrument) + ' positions yet — add your first entry above.</div>';
     } else {
       const grp = { open: { cards: [], lots: 0, pl: 0, anyPL: false, insts: {} }, closed: { cards: [], lots: 0, pl: 0, anyPL: false, insts: {} } };
       [...positions].reverse().forEach(pos => {
         const isOpen = isOpenPos(pos);
+        const show = pos.inst === instrument;
         const mark = markFor(pos.inst);
         const pl = computePL(pos);
         if (pl !== null) { totalPL += pl; anyPL = true; }
         if (isOpen) ordersOpen += orderCount(pos.lots, pos.inst); else ordersClosed += orderCount(pos.lots, pos.inst);
         const d = effDir(pos, isOpen ? mark : pos.close);
+        if (!show) return;
         const sp = splitText(pos.lots, pos.inst);
         const plClass = pl === null ? '' : (pl >= 0 ? 'pos' : 'neg');
         const g = isOpen ? grp.open : grp.closed;
@@ -1513,7 +1527,7 @@
               <div><div class="l">${isOpen ? 'Valued at' : 'Close'}</div><div class="v">${isOpen ? (mark !== null ? '$' + mark.toLocaleString('en-US', { maximumFractionDigits: pdig(mark) }) : '—') : '$' + pos.close.toLocaleString('en-US', { maximumFractionDigits: pdig(pos.close) })}</div></div>
               <div class="pos-pl"><div class="l">${isOpen ? 'Unrealized P/L' : 'Realized P/L'}</div><div class="v ${plClass}">${fmtSignedUSD(pl)}</div></div>
               <div style="grid-column: span 2;"><div class="l">Stop-out price</div><div class="v" style="color:var(--rust);">${stopOutText(pos)}</div></div>
-              ${TP_LEVELS.map((t, n) => { const tp = pos.inst === 'XAUUSD' ? tpPriceFor(pos, t) : null; const dd = pos.dir || effDir(pos, markFor(pos.inst)); return `<div style="grid-column: span 3;"><div class="l">Suggested TP${TP_LEVELS.length > 1 ? n + 1 : ''} (${t} ticks)</div><div class="v" style="color:var(--teal);">${tp !== null && dd ? '$' + tp.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</div></div>`; }).join('')}
+              ${tpLevels(pos.inst).map((t, n) => { const tp = tpPriceFor(pos, t); const dd = pos.dir || effDir(pos, markFor(pos.inst)); return `<div style="grid-column: span 3;"><div class="l">Suggested TP${tpLevels(pos.inst).length > 1 ? n + 1 : ''} (${t} ticks)</div><div class="v" style="color:var(--teal);">${tp !== null && dd ? '$' + tp.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</div></div>`; }).join('')}
               ${sp ? `<div class="split" style="grid-column: span 3;">Open as ${sp}</div>` : ''}
             </div>
           </div>`);
@@ -1633,24 +1647,16 @@
     el.textContent = t ? 'Open as ' + t : '';
   }
 
-  const instBtns = document.querySelectorAll('#instToggle button');
-  function syncInstToggle() {
-    instBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-inst') === instrument));
+  // Labels and placeholders that change with the selected instrument tab (Gold / BTCUSD)
+  function syncInstUI() {
+    const L = instLabel(instrument);
+    document.getElementById('firstLbl').textContent = (instrument === 'XAUUSD' ? 'Gold' : 'BTC') + ' 1st $';
+    document.getElementById('closeAllBtn').textContent = 'Close all open ' + L + ' trades';
+    document.getElementById('clearPositionsBtn').textContent = 'Clear all ' + L + ' positions';
+    posEntryEl.placeholder = instrument === 'BTCUSD' ? 'e.g. 50000' : 'e.g. 4300';
+    document.getElementById('lvName').textContent = 'Live ' + instrument;
+    if (typeof lvRefreshUI === 'function') lvRefreshUI();
   }
-  instBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const next = btn.getAttribute('data-inst');
-      if (next === instrument) return;
-      instrument = next;
-      newDirChoice = null;
-      syncInstToggle();
-      posEntryEl.value = '';
-      posLotsEl.value = '';
-      render();
-      renderPositions();
-      savePositionsState();
-    });
-  });
 
   document.querySelectorAll('#posDirToggle button').forEach(b => {
     b.addEventListener('click', () => { newDirChoice = b.getAttribute('data-dir'); renderPositions(); });
@@ -1684,8 +1690,8 @@
     });
   });
 
-  // First-trade and later-trade stop-out distances in dollars. BTC 460/550 (tick 0.01). Silver 0.40/0.50 (400/500 ticks of 0.001).
-  const FIRST_DIST = { XAUUSD: 7, BTCUSD: 460, XAGUSD: 0.40 };
+  // First-trade and later-trade stop-out distances in dollars. Gold 7 (700 ticks), BTC 95 (9500 ticks). 100 ticks = $1.
+  const FIRST_DIST = { XAUUSD: 7, BTCUSD: 95, XAGUSD: 0.40 };
   // TP price for a trade: the first open trade of the same direction sets it; later entries share that same TP price.
   function tpPriceFor(pos, ticks) {
     const dir = pos.dir || effDir(pos, markFor(pos.inst));
@@ -1694,23 +1700,23 @@
     if (isOpenPos(pos)) { const first = positions.find(p => p.inst === pos.inst && isOpenPos(p) && (p.dir || dir) === dir); if (first) base = first; }
     return dir === 'buy' ? base.entry + ticks / 100 : base.entry - ticks / 100;
   }
-  const TP_LEVELS = [7000]; // suggested take-profit distances for gold in ticks (100 ticks = $1)
-  const SUB_DIST = { XAUUSD: 7, BTCUSD: 550, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
+    const SUB_DIST = { XAUUSD: 7, BTCUSD: 95, XAGUSD: 0.50 }; // re-entry stop-out distances (editable)
   const FIRST_MDR = { XAUUSD: 0.4, BTCUSD: 0.3, XAGUSD: 0.3 }; // first-entry share of max lots
   const STOP_FRAC = 0.3; // BTC/silver: stop-out distance costs 30% of that instrument's floating profit
   // Typeable gold stop-out distance. With no trade open it is the first-entry distance; once a trade is open it
   // also drives the re-entry distance, so the lots for the next trade follow whatever you type.
   const firstEl = document.getElementById('firstDist');
   function syncSoPick() {
+    document.getElementById('firstLbl').textContent = (instrument === 'XAUUSD' ? 'Gold' : 'BTC') + ' 1st $';
     if (document.activeElement === firstEl) return;
-    const cur = String(openTrades().length ? SUB_DIST.XAUUSD : FIRST_DIST.XAUUSD);
+    const cur = String(openTrades().length ? SUB_DIST[instrument] : FIRST_DIST[instrument]);
     if (firstEl.value !== cur) firstEl.value = cur;
   }
   firstEl.addEventListener('input', () => {
     const v = parseFloat(firstEl.value);
     if (!(v > 0)) return;
-    if (openTrades().length) { SUB_DIST.XAUUSD = v; if (instrument === 'XAUUSD' && document.activeElement !== reInEl) reInEl.value = String(v); }
-    else FIRST_DIST.XAUUSD = v;
+    if (openTrades().length) { SUB_DIST[instrument] = v; if (document.activeElement !== reInEl) reInEl.value = String(v); }
+    else FIRST_DIST[instrument] = v;
     setTimeout(() => { renderPositions(); savePositionsState(); }, 0);
   });
   // Opt-out: size lots from balance / floating profit only, ignoring leverage and the free-margin cap
@@ -1753,6 +1759,7 @@
 
   function distText(inst, d) {
     if (inst === 'XAUUSD') return `$${d} (${d * 100} pips)`;
+    if (inst === 'BTCUSD') return `$${d} (${Math.round(d * 100)} ticks)`;
     return '$' + d.toLocaleString('en-US', { maximumFractionDigits: inst === 'XAGUSD' ? 3 : 0 });
   }
 
@@ -1976,13 +1983,13 @@
   const closeAllFields = document.getElementById('closeAllFields');
 
   document.getElementById('closeAllBtn').addEventListener('click', () => {
-    if (!positions.some(isOpenPos)) return;
+    if (!openTrades(instrument).length) return;
     closeAllFields.innerHTML = '';
-    Object.keys(INST).forEach(i => {
+    [instrument].forEach(i => {
       if (!openTrades(i).length) return;
       const wrap = document.createElement('div');
       wrap.style.marginBottom = '10px';
-      wrap.innerHTML = `<label style="display:block;font-size:0.72rem;color:var(--ink-dim);margin-bottom:5px;">${i} close price (USD)</label><input type="number" step="any" data-inst="${i}" placeholder="${i === 'BTCUSD' ? 'e.g. 95000' : (i === 'XAGUSD' ? 'e.g. 50' : 'e.g. 4005')}">`;
+      wrap.innerHTML = `<label style="display:block;font-size:0.72rem;color:var(--ink-dim);margin-bottom:5px;">${i} close price (USD)</label><input type="number" step="any" data-inst="${i}" placeholder="${i === 'BTCUSD' ? 'e.g. 50000' : (i === 'XAGUSD' ? 'e.g. 50' : 'e.g. 4005')}">`;
       closeAllFields.appendChild(wrap);
     });
     closeAllBox.style.display = 'flex';
@@ -2013,9 +2020,9 @@
   });
 
   clearPositionsBtn.addEventListener('click', () => {
-    if (positions.length === 0) return;
-    if (confirm('Clear all positions? This can\'t be undone.')) {
-      positions = [];
+    if (!positions.some(p => p.inst === instrument)) return;
+    if (confirm('Clear all ' + instLabel(instrument) + ' positions? This can\'t be undone.')) {
+      positions = positions.filter(p => p.inst !== instrument);
       manualLots = false; posLotsEl.value = '';
       renderPositions();
       savePositionsState();
@@ -2024,7 +2031,7 @@
 
   function savePositionsState() {
     const activeTab = document.querySelector('#tabNav button.active')?.getAttribute('data-tab') || 'calc';
-    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: SUB_DIST, noMargin: NO_MARGIN };
+    const state = { positions, maxLot, instrument, otherPrices, activeTab, goldFirst: FIRST_DIST.XAUUSD, reDist: { XAUUSD: SUB_DIST.XAUUSD }, btcFirst: FIRST_DIST.BTCUSD, btcSub: SUB_DIST.BTCUSD, noMargin: NO_MARGIN };
     try {
       window.storage.set('positions-state', JSON.stringify(state), false).catch(() => {});
     } catch (e) {}
@@ -2035,9 +2042,11 @@
       const result = await window.storage.get('positions-state', false);
       if (result && result.value) {
         const s = JSON.parse(result.value);
-        if (Array.isArray(s.positions)) { positions = s.positions.filter(p => !p.inst || p.inst === 'XAUUSD'); positions.forEach(p => { if (!p.inst) p.inst = 'XAUUSD'; }); }
+        if (Array.isArray(s.positions)) { positions = s.positions.filter(p => !p.inst || p.inst === 'XAUUSD' || p.inst === 'BTCUSD'); positions.forEach(p => { if (!p.inst) p.inst = 'XAUUSD'; }); }
         if (s.maxLot === 100 || s.maxLot === 200) { maxLot = s.maxLot; }
-        if (s.reDist) ['XAUUSD', 'BTCUSD', 'XAGUSD'].forEach(k => { if (s.reDist[k] > 0) SUB_DIST[k] = s.reDist[k]; });
+        if (s.reDist && s.reDist.XAUUSD > 0) SUB_DIST.XAUUSD = s.reDist.XAUUSD;
+        if (s.btcFirst > 0) FIRST_DIST.BTCUSD = s.btcFirst;
+        if (s.btcSub > 0) SUB_DIST.BTCUSD = s.btcSub;
         if (s.goldFirst > 0) { FIRST_DIST.XAUUSD = s.goldFirst; syncSoPick(); }
         if (s.noMargin === true) { NO_MARGIN = true; noMarginEl.checked = true; }
         if (s.otherPrices) otherPrices = Object.assign({ XAUUSD: '', BTCUSD: '', XAGUSD: '' }, s.otherPrices);
@@ -2054,27 +2063,44 @@
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
-  let LIVE_AT = 0, lvTimer = null;
+  const LIVE_AT = { XAUUSD: 0, BTCUSD: 0 };
+  let lvTimer = null;
 
   function lvRefreshUI() {
-    lvPxEl.textContent = LIVE_PX > 0 ? LIVE_PX.toFixed(2) : '—';
-    if (LIVE_AT) {
-      const a = Math.round((Date.now() - LIVE_AT) / 1000);
+    const lp = LIVE[instrument], la = LIVE_AT[instrument];
+    lvPxEl.textContent = lp > 0 ? lp.toFixed(2) : '—';
+    if (la) {
+      const a = Math.round((Date.now() - la) / 1000);
       lvAgeEl.textContent = a + 's ago' + (LIVE_TRACK ? ' · tracking' : '');
     } else lvAgeEl.textContent = lvSourceEl.value === 'manual' ? 'manual' : 'waiting…';
   }
   async function lvFetch() {
     if (lvSourceEl.value !== 'public') return;
+    const setPx = (inst, px) => {
+      if (!(px > 0)) return;
+      const changed = px !== LIVE[inst];
+      LIVE[inst] = px; LIVE_AT[inst] = Date.now();
+      if (changed && LIVE_TRACK) setTimeout(renderPositions, 0);
+    };
     try {
       const r = await fetch('https://xaus.com/api/v1/spot?compact=1', { cache: 'no-store' });
       const j = await r.json();
-      const px = Number(j.spot_usd_oz ?? (j.xau && j.xau.price));
-      if (px > 0) {
-        const changed = px !== LIVE_PX;
-        LIVE_PX = px; LIVE_AT = Date.now();
-        if (changed && LIVE_TRACK) setTimeout(renderPositions, 0);
+      setPx('XAUUSD', Number(j.spot_usd_oz ?? (j.xau && j.xau.price)));
+    } catch (e) { if (instrument === 'XAUUSD') lvAgeEl.textContent = 'price feed unreachable'; }
+    try {
+      let px = NaN;
+      try {
+        const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot', { cache: 'no-store' });
+        const j = await r.json();
+        px = Number(j && j.data && j.data.amount);
+      } catch (e) {}
+      if (!(px > 0)) {
+        const r = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT', { cache: 'no-store' });
+        const j = await r.json();
+        px = Number(j && j.price);
       }
-    } catch (e) { lvAgeEl.textContent = 'price feed unreachable'; }
+      setPx('BTCUSD', px);
+    } catch (e) { if (instrument === 'BTCUSD') lvAgeEl.textContent = 'price feed unreachable'; }
     lvRefreshUI();
   }
   function lvStart() {
@@ -2087,9 +2113,9 @@
     LIVE_TRACK = lvTrackEl.checked; lsSet('lv-track', LIVE_TRACK ? '1' : '0');
     lvRefreshUI(); setTimeout(renderPositions, 0);
   });
-  lvSourceEl.addEventListener('change', () => { lsSet('lv-source', lvSourceEl.value); if (lvSourceEl.value === 'manual') { LIVE_PX = null; LIVE_AT = 0; lvRefreshUI(); setTimeout(renderPositions, 0); } else lvStart(); });
+  lvSourceEl.addEventListener('change', () => { lsSet('lv-source', lvSourceEl.value); if (lvSourceEl.value === 'manual') { LIVE.XAUUSD = null; LIVE.BTCUSD = null; LIVE_AT.XAUUSD = 0; LIVE_AT.BTCUSD = 0; lvRefreshUI(); setTimeout(renderPositions, 0); } else lvStart(); });
   document.getElementById('lvUse').addEventListener('click', () => {
-    if (LIVE_PX > 0) { posEntryEl.value = LIVE_PX.toFixed(2); posEntryEl.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (LIVE[instrument] > 0) { posEntryEl.value = LIVE[instrument].toFixed(2); posEntryEl.dispatchEvent(new Event('input', { bubbles: true })); }
   });
   if (lsGet('lv-source')) lvSourceEl.value = lsGet('lv-source');
   if (lsGet('lv-track') === '1') { LIVE_TRACK = true; lvTrackEl.checked = true; }
@@ -2173,8 +2199,8 @@
   function tgTradeText(pos) {
     const buy = pos.dir === 'buy';
     const so = pos.so || stopOutPrice(pos, pos.dir);
-    const tp = tpPriceFor(pos, TP_LEVELS[0]);
-    const lines = [(buy ? 'BUY' : 'SELL') + ' XAUUSD @ ' + pos.entry.toFixed(2) + ' or Current price'];
+    const tp = tpPriceFor(pos, tpLevels(pos.inst)[0]);
+    const lines = [(buy ? 'BUY' : 'SELL') + ' ' + pos.inst + ' @ ' + pos.entry.toFixed(2) + ' or Current price'];
     lines.push('TF: ' + (tgEl.tf.value.trim() || 'M5'));
     lines.push('SL: ' + (so ? so.toFixed(2) : '—'));
     lines.push('TP: ' + (tp !== null ? tp.toFixed(2) : '—'));
@@ -2182,7 +2208,7 @@
     return lines.join('\n');
   }
   async function tgNotifyTrade(pos) {
-    if (!tgEl.on.checked || pos.close !== null || pos.inst !== 'XAUUSD' || !pos.dir) return;
+    if (!tgEl.on.checked || pos.close !== null || !pos.dir) return;
     const r = await tgSend(tgTradeText(pos));
     if (r.ok && r.id) { pos.tgMsg = r.id; savePositionsState(); }
     tgToast(r.ok ? 'Telegram: message sent ✓' : 'Telegram failed: ' + r.err);
@@ -2195,10 +2221,10 @@
     const move = buy ? pos.close - pos.entry : pos.entry - pos.close;
     const ticks = Math.round(move * 100);
     const sign = ticks >= 0 ? '+' : '-';
-    const lines = [(ticks >= 0 ? '✅ CLOSED ' : '❌ CLOSED ') + (buy ? 'BUY' : 'SELL') + ' XAUUSD',
+    const lines = [(ticks >= 0 ? '✅ CLOSED ' : '❌ CLOSED ') + (buy ? 'BUY' : 'SELL') + ' ' + pos.inst,
       'Entry ' + f(pos.entry) + ' → Close ' + f(pos.close),
       'Result: ' + sign + Math.abs(ticks) + ' ticks (' + sign + '$' + f(Math.abs(move)) + ' move)'];
-    if (tgEl.lots.checked) { const pl = move * pos.lots * 100; lines.push('P/L: ' + (pl >= 0 ? '+$' : '-$') + f(Math.abs(pl)) + ' (' + pos.lots.toFixed(2) + ' lots)'); }
+    if (tgEl.lots.checked) { const pl = move * pos.lots * CS(pos.inst); lines.push('P/L: ' + (pl >= 0 ? '+$' : '-$') + f(Math.abs(pl)) + ' (' + pos.lots.toFixed(2) + ' lots)'); }
     const r = await tgSend(lines.join('\n'), pos.tgMsg);
     tgToast(r.ok ? 'Telegram: close message sent ✓' : 'Telegram failed: ' + r.err);
   }
@@ -2222,6 +2248,7 @@
     await loadPositionsState();
     syncMaxLotToggle();
     lastEffectiveMax = effectiveMax();
+    syncInstUI();
     renderPositions();
   })();
 </script>
