@@ -1346,8 +1346,8 @@
   let otherPrices = { XAUUSD: '', BTCUSD: '', XAGUSD: '' }; // "price now" of instruments that are NOT selected
   let newDirChoice = null; // Buy/Sell pick when a new instrument is added next to an open one
   const instLabel = i => INST[i].label;
-  // Suggested take-profit distances in ticks (100 ticks = $1): gold 7000 ($70), BTCUSD 95000 ($950)
-  const TP_BY = { XAUUSD: [7000], BTCUSD: [95000] };
+  // Suggested take-profit distances in ticks (100 ticks = $1): gold 7000 ($70), BTCUSD 113960 ($1,139.60)
+  const TP_BY = { XAUUSD: [7000], BTCUSD: [113960] };
   const tpLevels = i => TP_BY[i] || [];
   const isOpenPos = p => p.close === null || p.close === undefined || isNaN(p.close);
   const thrPct = () => (accountTypeEl.value.split(',').map(Number)[0]) || 0;
